@@ -148,15 +148,25 @@ export const UserManagement = () => {
       return;
     }
 
+    const linkExistingOwner =
+      isSuperAdmin && formData.role === 'admin' && formData.linkExistingOwner;
+
+    if (!linkExistingOwner && formData.password.length < 6) {
+      toast({ title: "Senha obrigatória", description: "Use no mínimo 6 caracteres.", variant: "destructive" });
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const { data, error } = await supabase.functions.invoke<{ success?: boolean; error?: string }>('create-user', {
+      const { data, error } = await supabase.functions.invoke<CreateUserResponse>('create-user', {
         body: {
           email: formData.email.trim(),
-          password: formData.password,
           role: formData.role,
           laundry_id: formData.role === 'super_admin' ? null : targetLaundryId,
           full_name: formData.full_name.trim() || formData.email.split('@')[0],
+          ...(linkExistingOwner
+            ? { link_existing: true as const }
+            : { password: formData.password }),
           ...(RELEASE_PERMISSION_ROLES.includes(formData.role) ? { can_release: formData.can_release } : {}),
         },
       });
@@ -164,7 +174,16 @@ export const UserManagement = () => {
       if (error) throw new Error(await getEdgeFunctionErrorMessage(error, 'Erro ao criar usuário'));
       if (!data?.success) throw new Error(data?.error || 'Erro ao criar usuário');
 
-      toast({ title: "Usuário criado", description: `${ROLE_LABELS[formData.role]} adicionado com sucesso.` });
+      if (data.linked_existing && formData.role === 'admin') {
+        const name = data.user?.full_name || formData.full_name || formData.email;
+        const units = data.administered_laundries?.join(', ') || getLaundryName(targetLaundryId);
+        toast({
+          title: "Dono vinculado",
+          description: `${name} agora administra: ${units}.`,
+        });
+      } else {
+        toast({ title: "Usuário criado", description: `${ROLE_LABELS[formData.role]} adicionado com sucesso.` });
+      }
       await loadUsers();
       setOpen(false);
       setFormData(INITIAL_FORM);
@@ -375,23 +394,31 @@ export const UserManagement = () => {
                     autoComplete="off"
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="password">Senha *</Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                    required
-                    minLength={6}
-                    autoComplete="new-password"
-                  />
-                </div>
+                {!(isSuperAdmin && formData.role === 'admin' && formData.linkExistingOwner) && (
+                  <div className="space-y-2">
+                    <Label htmlFor="password">Senha *</Label>
+                    <Input
+                      id="password"
+                      type="password"
+                      value={formData.password}
+                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                    />
+                  </div>
+                )}
                 <div className="space-y-2">
                   <Label htmlFor="role">Função *</Label>
                   <Select
                     value={formData.role}
-                    onValueChange={(value: AppRole) => setFormData({ ...formData, role: value })}
+                    onValueChange={(value: AppRole) =>
+                      setFormData({
+                        ...formData,
+                        role: value,
+                        linkExistingOwner: value === 'admin' ? formData.linkExistingOwner : false,
+                      })
+                    }
                   >
                     <SelectTrigger id="role">
                       <SelectValue />
@@ -405,6 +432,25 @@ export const UserManagement = () => {
                     </SelectContent>
                   </Select>
                 </div>
+                {isSuperAdmin && formData.role === 'admin' && (
+                  <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                    <div>
+                      <Label htmlFor="linkExistingOwner" className="text-sm font-medium">
+                        Vincular dono existente
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        Mesmo e-mail em outra unidade — não altera a senha.
+                      </p>
+                    </div>
+                    <Switch
+                      id="linkExistingOwner"
+                      checked={formData.linkExistingOwner}
+                      onCheckedChange={(checked) =>
+                        setFormData({ ...formData, linkExistingOwner: checked, password: checked ? '' : formData.password })
+                      }
+                    />
+                  </div>
+                )}
                 {isSuperAdmin && formData.role !== 'super_admin' && (
                   <div className="space-y-2">
                     <Label htmlFor="laundry">Lavanderia *</Label>
@@ -705,6 +751,7 @@ const INITIAL_FORM: CreateUserForm = {
   role: "operator",
   laundry_id: "",
   can_release: false,
+  linkExistingOwner: false,
 };
 
 interface UserRoleRow {
@@ -731,6 +778,15 @@ interface CreateUserForm {
   role: AppRole;
   laundry_id: string;
   can_release: boolean;
+  linkExistingOwner: boolean;
+}
+
+interface CreateUserResponse {
+  success?: boolean;
+  error?: string;
+  linked_existing?: boolean;
+  user?: { full_name: string | null };
+  administered_laundries?: string[];
 }
 
 interface EditUserForm {

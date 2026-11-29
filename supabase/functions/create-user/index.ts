@@ -27,16 +27,27 @@ const RELEASE_PERMISSION_ROLES: readonly AppRole[] = ['manager', 'operator']
 
 const limitCentsSchema = z.number().int().min(0).max(100_000_000).nullable().optional()
 
-const createUserSchema = z.object({
-  email: z.string().trim().toLowerCase().email('E-mail inválido').max(254),
-  password: z.string().min(6, 'Senha deve ter no mínimo 6 caracteres').max(72),
-  role: z.enum(APP_ROLES),
-  laundry_id: z.string().uuid().nullable().optional(),
-  full_name: z.string().trim().max(120).optional(),
-  can_release: z.boolean().optional(),
-  daily_limit_cents: limitCentsSchema,
-  monthly_limit_cents: limitCentsSchema,
-})
+const createUserSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email('E-mail inválido').max(254),
+    password: z.string().min(6, 'Senha deve ter no mínimo 6 caracteres').max(72).optional(),
+    link_existing: z.literal(true).optional(),
+    role: z.enum(APP_ROLES),
+    laundry_id: z.string().uuid().nullable().optional(),
+    full_name: z.string().trim().max(120).optional(),
+    can_release: z.boolean().optional(),
+    daily_limit_cents: limitCentsSchema,
+    monthly_limit_cents: limitCentsSchema,
+  })
+  .superRefine((data, ctx) => {
+    if (!data.link_existing && !data.password) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Informe a senha para criar uma nova conta',
+        path: ['password'],
+      })
+    }
+  })
 
 interface CallerRole {
   role: AppRole
@@ -138,29 +149,48 @@ serve(async (req) => {
       }
     }
 
-    // Criação
+    if (body.link_existing) {
+      if (!isSuperAdmin) {
+        return jsonResponse({ error: 'Apenas o administrador da plataforma pode vincular contas existentes' }, 403)
+      }
+      if (body.role !== 'admin') {
+        return jsonResponse({ error: 'Vincular conta existente só está disponível para dono da lavanderia' }, 400)
+      }
+    }
+
     let userId: string
     let isNewUser = false
-    const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
-      email: body.email,
-      password: body.password,
-      email_confirm: true,
-      user_metadata: { full_name: body.full_name || body.email.split('@')[0] },
-    })
 
-    if (createError) {
-      if (!isAlreadyRegisteredError(createError.message)) throw createError
-      // Anexar papel a conta existente permitiria sequestrar contas de terceiros; só super_admin pode.
-      if (!isSuperAdmin) {
-        return jsonResponse({ error: 'Este e-mail já está cadastrado. Use outro e-mail.' }, 409)
-      }
+    if (body.link_existing) {
       const existingId = await findUserIdByEmail(supabaseAdmin, body.email)
-      if (!existingId) throw new Error('Usuário existe mas não foi encontrado')
+      if (!existingId) {
+        return jsonResponse(
+          { error: 'Nenhuma conta com este e-mail. Crie um dono novo ou use outro e-mail.' },
+          404,
+        )
+      }
       userId = existingId
     } else {
-      if (!newUser.user) throw new Error('Erro ao criar usuário')
-      userId = newUser.user.id
-      isNewUser = true
+      const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
+        email: body.email,
+        password: body.password!,
+        email_confirm: true,
+        user_metadata: { full_name: body.full_name || body.email.split('@')[0] },
+      })
+
+      if (createError) {
+        if (!isAlreadyRegisteredError(createError.message)) throw createError
+        if (!isSuperAdmin) {
+          return jsonResponse({ error: 'Este e-mail já está cadastrado. Use outro e-mail.' }, 409)
+        }
+        const existingId = await findUserIdByEmail(supabaseAdmin, body.email)
+        if (!existingId) throw new Error('Usuário existe mas não foi encontrado')
+        userId = existingId
+      } else {
+        if (!newUser.user) throw new Error('Erro ao criar usuário')
+        userId = newUser.user.id
+        isNewUser = true
+      }
     }
 
     const rollbackNewUser = async () => {
@@ -201,6 +231,13 @@ serve(async (req) => {
       throw insertRoleError
     }
 
+    if (body.full_name?.trim()) {
+      await supabaseAdmin
+        .from('profiles')
+        .update({ full_name: body.full_name.trim() })
+        .eq('user_id', userId)
+    }
+
     let canRelease: boolean | null = null
     if (RELEASE_PERMISSION_ROLES.includes(body.role) && targetLaundryId) {
       canRelease = body.can_release ?? false
@@ -225,11 +262,39 @@ serve(async (req) => {
       }
     }
 
+    let administeredLaundries: string[] = []
+    if (body.role === 'admin') {
+      const { data: adminRows } = await supabaseAdmin
+        .from('user_roles')
+        .select('laundry_id')
+        .eq('user_id', userId)
+        .eq('role', 'admin')
+        .not('laundry_id', 'is', null)
+
+      const laundryIds = [...new Set((adminRows ?? []).map((r) => r.laundry_id).filter(Boolean))] as string[]
+      if (laundryIds.length > 0) {
+        const { data: laundryRows } = await supabaseAdmin.from('laundries').select('name').in('id', laundryIds)
+        administeredLaundries = (laundryRows ?? []).map((l) => l.name).filter(Boolean)
+      }
+    }
+
+    const { data: profileRow } = await supabaseAdmin
+      .from('profiles')
+      .select('full_name')
+      .eq('user_id', userId)
+      .maybeSingle()
+
     console.log('User created', { by: caller.id, as: grantedAs, role: body.role, laundry: targetLaundryId, canRelease })
 
     return jsonResponse({
       success: true,
-      user: { id: userId, email: body.email },
+      linked_existing: Boolean(body.link_existing),
+      user: {
+        id: userId,
+        email: body.email,
+        full_name: profileRow?.full_name ?? body.full_name ?? null,
+      },
+      administered_laundries: administeredLaundries,
       can_release: canRelease,
     })
   } catch (error: unknown) {

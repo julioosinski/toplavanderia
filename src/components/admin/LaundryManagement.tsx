@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Plus, Pencil, Trash2, Users } from "lucide-react";
+import { Link2, Plus, Pencil, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -34,6 +34,14 @@ const getErrorMessage = (error: unknown, fallback = "Erro inesperado") => {
   return error instanceof Error ? error.message : fallback;
 };
 
+interface CreateAdminResult {
+  success?: boolean;
+  error?: string;
+  linked_existing?: boolean;
+  user?: { id: string; email: string; full_name: string | null };
+  administered_laundries?: string[];
+}
+
 export const LaundryManagement = () => {
   const { laundries, refreshLaundries, isSuperAdmin } = useLaundry();
   const { toast } = useToast();
@@ -49,6 +57,7 @@ export const LaundryManagement = () => {
     phone: "",
     email: "",
   });
+  const [adminLinkMode, setAdminLinkMode] = useState<"new" | "existing">("new");
   const [adminData, setAdminData] = useState({
     email: "",
     password: "",
@@ -77,6 +86,7 @@ export const LaundryManagement = () => {
       password: "",
       fullName: "",
     });
+    setAdminLinkMode("new");
     setEditingLaundry(null);
     setCurrentTab("info");
   };
@@ -171,31 +181,56 @@ export const LaundryManagement = () => {
       return;
     }
 
+    const linkingExisting = adminLinkMode === "existing";
+
+    if (!linkingExisting && adminData.password.length < 6) {
+      toast({
+        title: "Senha obrigatória",
+        description: "Use no mínimo 6 caracteres para criar um dono novo.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     try {
-      // Edge function cria o usuário sem trocar a sessão atual
-      const { data: result, error: invokeError } = await supabase.functions.invoke<{ success?: boolean; error?: string }>('create-user', {
+      const { data: result, error: invokeError } = await supabase.functions.invoke<CreateAdminResult>('create-user', {
         body: {
           email: adminData.email.trim(),
-          password: adminData.password,
           role: 'admin',
           laundry_id: editingLaundry.id,
-          full_name: adminData.fullName,
+          ...(adminData.fullName.trim() ? { full_name: adminData.fullName.trim() } : {}),
+          ...(linkingExisting
+            ? { link_existing: true as const }
+            : { password: adminData.password }),
         },
       });
 
       if (invokeError) throw new Error(await getEdgeFunctionErrorMessage(invokeError, 'Erro ao criar administrador'));
       if (!result?.success) throw new Error(result?.error || 'Erro ao criar administrador');
 
-      toast({
-        title: "Administrador criado",
-        description: "Novo administrador adicionado com sucesso.",
-      });
+      const displayName =
+        result.user?.full_name || adminData.fullName.trim() || result.user?.email || 'Dono';
+      const units = result.administered_laundries ?? [];
+      const unitsText = units.length > 0 ? units.join(', ') : editingLaundry.name;
+
+      if (result.linked_existing) {
+        toast({
+          title: "Dono vinculado",
+          description: `${displayName} agora administra: ${unitsText}.`,
+        });
+      } else {
+        toast({
+          title: "Dono criado",
+          description: `${displayName} é dono de ${editingLaundry.name}.`,
+        });
+      }
 
       setAdminData({
         email: "",
         password: "",
         fullName: "",
       });
+      setAdminLinkMode("new");
 
       await loadLaundryAdmins(editingLaundry.id);
     } catch (error: unknown) {
@@ -445,22 +480,41 @@ export const LaundryManagement = () => {
               </TabsContent>
 
               <TabsContent value="admins" className="space-y-4">
-                {/* Formulário para adicionar admin */}
                 <form onSubmit={handleAddAdmin} className="space-y-4 p-4 border rounded-lg">
-                  <h4 className="font-semibold">Vincular dono da lavanderia</h4>
-                  <p className="text-sm text-muted-foreground">
-                    Use o mesmo e-mail de um dono já cadastrado para liberar acesso a{" "}
-                    <strong>outra unidade</strong> sem criar conta nova.
-                  </p>
                   <div className="space-y-2">
-                    <Label htmlFor="adminName">Nome Completo *</Label>
-                    <Input
-                      id="adminName"
-                      value={adminData.fullName}
-                      onChange={(e) => setAdminData({ ...adminData, fullName: e.target.value })}
-                      required
-                    />
+                    <h4 className="font-semibold">Dono desta lavanderia</h4>
+                    <p className="text-sm text-muted-foreground">
+                      Unidade: <strong>{editingLaundry?.name}</strong>
+                    </p>
                   </div>
+
+                  <div className="grid grid-cols-2 gap-2 rounded-lg border p-1">
+                    <Button
+                      type="button"
+                      variant={adminLinkMode === "new" ? "default" : "ghost"}
+                      className="h-9"
+                      onClick={() => setAdminLinkMode("new")}
+                    >
+                      <UserPlus className="mr-2 h-4 w-4" />
+                      Novo dono
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={adminLinkMode === "existing" ? "default" : "ghost"}
+                      className="h-9"
+                      onClick={() => setAdminLinkMode("existing")}
+                    >
+                      <Link2 className="mr-2 h-4 w-4" />
+                      Vincular existente
+                    </Button>
+                  </div>
+
+                  <p className="text-sm text-muted-foreground">
+                    {adminLinkMode === "existing"
+                      ? "Informe o e-mail de quem já é dono em outra unidade. A senha atual não será alterada."
+                      : "Primeiro acesso: crie login e senha para o dono desta lavanderia."}
+                  </p>
+
                   <div className="space-y-2">
                     <Label htmlFor="adminEmail">E-mail *</Label>
                     <Input
@@ -469,22 +523,47 @@ export const LaundryManagement = () => {
                       value={adminData.email}
                       onChange={(e) => setAdminData({ ...adminData, email: e.target.value })}
                       required
+                      autoComplete="off"
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="adminPassword">Senha Temporária *</Label>
+                    <Label htmlFor="adminName">
+                      Nome completo {adminLinkMode === "new" ? "*" : "(opcional)"}
+                    </Label>
                     <Input
-                      id="adminPassword"
-                      type="password"
-                      value={adminData.password}
-                      onChange={(e) => setAdminData({ ...adminData, password: e.target.value })}
-                      required
-                      minLength={6}
+                      id="adminName"
+                      value={adminData.fullName}
+                      onChange={(e) => setAdminData({ ...adminData, fullName: e.target.value })}
+                      required={adminLinkMode === "new"}
+                      maxLength={120}
                     />
                   </div>
+                  {adminLinkMode === "new" && (
+                    <div className="space-y-2">
+                      <Label htmlFor="adminPassword">Senha inicial *</Label>
+                      <Input
+                        id="adminPassword"
+                        type="password"
+                        value={adminData.password}
+                        onChange={(e) => setAdminData({ ...adminData, password: e.target.value })}
+                        required
+                        minLength={6}
+                        autoComplete="new-password"
+                      />
+                    </div>
+                  )}
                   <Button type="submit" className="w-full">
-                    <Users className="mr-2 h-4 w-4" />
-                    Criar Administrador
+                    {adminLinkMode === "existing" ? (
+                      <>
+                        <Link2 className="mr-2 h-4 w-4" />
+                        Vincular dono existente
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="mr-2 h-4 w-4" />
+                        Criar novo dono
+                      </>
+                    )}
                   </Button>
                 </form>
 
