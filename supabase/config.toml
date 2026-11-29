@@ -46,6 +46,9 @@ port = 54327
 [functions.create-user]
 verify_jwt = true
 
+[functions.update-user]
+verify_jwt = true
+
 [functions.list-laundry-admins]
 verify_jwt = true
 

@@ -1,5 +1,5 @@
 import { useCallback, useState, useEffect, useMemo } from "react";
-import { Plus, Trash2, ShieldCheck } from "lucide-react";
+import { Pencil, Plus, Trash2, ShieldCheck } from "lucide-react";
 import { OperatorAuthorizationDialog } from "@/components/admin/OperatorAuthorizationDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -39,7 +39,7 @@ import { getEdgeFunctionErrorMessage } from "@/lib/edgeFunctionError";
  * Cadastro de usuários da lavanderia.
  * - super_admin: qualquer perfil; dono: gerente/operador/usuário/totem; gerente: só operador.
  * - Liberação manual de máquinas: dono decide para gerentes e operadores; gerente só para operadores.
- * As mesmas regras são aplicadas no banco (RLS) e na Edge Function create-user.
+ * As mesmas regras são aplicadas no banco (RLS) e nas Edge Functions create-user / update-user.
  */
 export const UserManagement = () => {
   const { currentLaundry, laundries, isSuperAdmin, userRole } = useLaundry();
@@ -54,6 +54,10 @@ export const UserManagement = () => {
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [authDialog, setAuthDialog] = useState<{ userId: string; userName: string; laundryId: string } | null>(null);
   const [formData, setFormData] = useState<CreateUserForm>(INITIAL_FORM);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editLoading, setEditLoading] = useState(false);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [editForm, setEditForm] = useState<EditUserForm>(INITIAL_EDIT_FORM);
 
   const creatableRoles = useMemo(
     () => (userRole ? CREATABLE_ROLES_BY_ROLE[userRole] ?? [] : []),
@@ -63,6 +67,18 @@ export const UserManagement = () => {
     () => (userRole ? RELEASE_MANAGEABLE_BY_ROLE[userRole] ?? [] : []),
     [userRole],
   );
+
+  const allAppRoles = useMemo(
+    () => Object.keys(ROLE_LABELS) as AppRole[],
+    [],
+  );
+
+  const editRoleOptions = useMemo(() => {
+    if (isSuperAdmin) return allAppRoles;
+    const options = new Set(creatableRoles);
+    if (editForm.role) options.add(editForm.role);
+    return Array.from(options);
+  }, [allAppRoles, creatableRoles, editForm.role, isSuperAdmin]);
 
   const loadUsers = useCallback(async () => {
     try {
@@ -212,6 +228,94 @@ export const UserManagement = () => {
   const canManageRow = (row: UserRoleRow) =>
     row.user_id !== currentUserId && creatableRoles.includes(row.role);
 
+  /** Mesmo escopo de remover/criar: perfis que o papel atual pode cadastrar (+ super admin em qualquer um, exceto a si). */
+  const canEditAnyRow = (row: UserRoleRow) =>
+    row.user_id !== currentUserId && (isSuperAdmin || canManageRow(row));
+
+  const openEditDialog = async (row: UserRoleRow) => {
+    setEditOpen(true);
+    setEditLoading(true);
+    setEditForm({
+      ...INITIAL_EDIT_FORM,
+      user_role_id: row.id,
+      full_name: row.full_name ?? "",
+      role: row.role,
+      laundry_id: row.laundry_id ?? "",
+      can_release: Boolean(row.laundry_id && permissions[permissionKey(row.user_id, row.laundry_id)]?.can_release),
+    });
+
+    try {
+      const { data, error } = await supabase.functions.invoke<UpdateUserPreviewResponse>('update-user', {
+        body: { user_role_id: row.id, preview: true },
+      });
+      if (error) throw new Error(await getEdgeFunctionErrorMessage(error, 'Erro ao carregar perfil'));
+      if (!data?.success || !data.preview) throw new Error('Não foi possível carregar o perfil');
+
+      setEditForm((prev) => ({
+        ...prev,
+        email: data.preview.email ?? "",
+        full_name: data.preview.full_name ?? prev.full_name,
+        role: data.preview.role,
+        laundry_id: data.preview.laundry_id ?? "",
+        can_release: data.preview.can_release ?? false,
+      }));
+    } catch (error: unknown) {
+      toast({ title: "Erro", description: getErrorMessage(error), variant: "destructive" });
+      setEditOpen(false);
+    } finally {
+      setEditLoading(false);
+    }
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSavingEdit) return;
+
+    const editLaundryId = isSuperAdmin ? editForm.laundry_id : (currentLaundry?.id ?? editForm.laundry_id);
+    if (editForm.role !== 'super_admin' && !editLaundryId) {
+      toast({ title: "Selecione a lavanderia", variant: "destructive" });
+      return;
+    }
+    if (!isSuperAdmin && !creatableRoles.includes(editForm.role)) {
+      toast({ title: "Função não permitida", description: "Escolha um perfil que você pode gerenciar.", variant: "destructive" });
+      return;
+    }
+
+    setIsSavingEdit(true);
+    try {
+      const { data, error } = await supabase.functions.invoke<{ success?: boolean; error?: string }>('update-user', {
+        body: {
+          user_role_id: editForm.user_role_id,
+          full_name: editForm.full_name.trim() || undefined,
+          role: editForm.role,
+          ...(isSuperAdmin
+            ? { laundry_id: editForm.role === 'super_admin' ? null : editLaundryId }
+            : {}),
+          ...(editForm.password.trim() ? { password: editForm.password } : {}),
+          ...(RELEASE_PERMISSION_ROLES.includes(editForm.role) &&
+          releaseManageableRoles.includes(editForm.role)
+            ? { can_release: editForm.can_release }
+            : {}),
+        },
+      });
+
+      if (error) throw new Error(await getEdgeFunctionErrorMessage(error, 'Erro ao salvar perfil'));
+      if (!data?.success) throw new Error(data?.error || 'Erro ao salvar perfil');
+
+      toast({
+        title: "Perfil atualizado",
+        description: `${editForm.full_name || editForm.email || 'Usuário'} — ${ROLE_LABELS[editForm.role]}`,
+      });
+      await loadUsers();
+      setEditOpen(false);
+      setEditForm(INITIAL_EDIT_FORM);
+    } catch (error: unknown) {
+      toast({ title: "Erro", description: getErrorMessage(error) || "Falha ao atualizar perfil", variant: "destructive" });
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
   const canManageReleaseOf = (row: UserRoleRow) =>
     Boolean(row.laundry_id) &&
     row.user_id !== currentUserId &&
@@ -223,6 +327,8 @@ export const UserManagement = () => {
   };
 
   const showReleaseSwitch = RELEASE_PERMISSION_ROLES.includes(formData.role);
+  const showEditReleaseSwitch =
+    RELEASE_PERMISSION_ROLES.includes(editForm.role) && releaseManageableRoles.includes(editForm.role);
 
   return (
     <Card>
@@ -349,6 +455,109 @@ export const UserManagement = () => {
           </Dialog>
         )}
       </CardHeader>
+
+      <Dialog open={editOpen} onOpenChange={(o) => { setEditOpen(o); if (!o) setEditForm(INITIAL_EDIT_FORM); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Editar perfil</DialogTitle>
+            <DialogDescription>
+              Altere nome, função ou senha dos perfis que você pode gerenciar. Dono e gerente seguem as mesmas regras do cadastro.
+            </DialogDescription>
+          </DialogHeader>
+          {editLoading ? (
+            <p className="text-sm text-muted-foreground py-6 text-center">Carregando perfil…</p>
+          ) : (
+            <form onSubmit={handleEditSubmit} className="space-y-4">
+              {editForm.email && (
+                <div className="space-y-2">
+                  <Label>E-mail</Label>
+                  <Input value={editForm.email} disabled className="bg-muted" />
+                </div>
+              )}
+              <div className="space-y-2">
+                <Label htmlFor="edit-full_name">Nome</Label>
+                <Input
+                  id="edit-full_name"
+                  value={editForm.full_name}
+                  onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })}
+                  maxLength={120}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-role">Função *</Label>
+                <Select
+                  value={editForm.role}
+                  onValueChange={(value: AppRole) => setEditForm({ ...editForm, role: value })}
+                >
+                  <SelectTrigger id="edit-role">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {editRoleOptions.map((role) => (
+                      <SelectItem key={role} value={role}>
+                        {ROLE_LABELS[role]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {isSuperAdmin && editForm.role !== 'super_admin' && (
+                <div className="space-y-2">
+                  <Label htmlFor="edit-laundry">Lavanderia *</Label>
+                  <Select
+                    value={editForm.laundry_id}
+                    onValueChange={(value) => setEditForm({ ...editForm, laundry_id: value })}
+                  >
+                    <SelectTrigger id="edit-laundry">
+                      <SelectValue placeholder="Selecione a lavanderia" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {laundries.map((laundry) => (
+                        <SelectItem key={laundry.id} value={laundry.id}>
+                          {laundry.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              <div className="space-y-2">
+                <Label htmlFor="edit-password">Nova senha (opcional)</Label>
+                <Input
+                  id="edit-password"
+                  type="password"
+                  value={editForm.password}
+                  onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
+                  minLength={6}
+                  autoComplete="new-password"
+                  placeholder="Deixe em branco para manter a atual"
+                />
+              </div>
+              {showEditReleaseSwitch && (
+                <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                  <Label htmlFor="edit-can_release" className="text-sm font-medium">
+                    Liberação manual de máquinas
+                  </Label>
+                  <Switch
+                    id="edit-can_release"
+                    checked={editForm.can_release}
+                    onCheckedChange={(checked) => setEditForm({ ...editForm, can_release: checked })}
+                  />
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setEditOpen(false)} disabled={isSavingEdit}>
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={isSavingEdit}>
+                  {isSavingEdit ? "Salvando..." : "Salvar alterações"}
+                </Button>
+              </div>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <CardContent>
         <div className="space-y-4">
           {loading ? (
@@ -426,6 +635,17 @@ export const UserManagement = () => {
                         }
                       >
                         <ShieldCheck className="h-4 w-4" />
+                      </Button>
+                    )}
+                    {canEditAnyRow(row) && (
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        title="Editar perfil"
+                        aria-label="Editar perfil"
+                        onClick={() => void openEditDialog(row)}
+                      >
+                        <Pencil className="h-4 w-4" />
                       </Button>
                     )}
                     {canManageRow(row) && (
@@ -512,3 +732,37 @@ interface CreateUserForm {
   laundry_id: string;
   can_release: boolean;
 }
+
+interface EditUserForm {
+  user_role_id: string;
+  email: string;
+  full_name: string;
+  role: AppRole;
+  laundry_id: string;
+  password: string;
+  can_release: boolean;
+}
+
+interface UpdateUserPreviewResponse {
+  success: boolean;
+  preview?: {
+    user_role_id: string;
+    user_id: string;
+    email: string | null;
+    full_name: string | null;
+    role: AppRole;
+    laundry_id: string | null;
+    can_release: boolean | null;
+  };
+  error?: string;
+}
+
+const INITIAL_EDIT_FORM: EditUserForm = {
+  user_role_id: "",
+  email: "",
+  full_name: "",
+  role: "operator",
+  laundry_id: "",
+  password: "",
+  can_release: false,
+};
