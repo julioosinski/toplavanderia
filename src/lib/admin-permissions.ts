@@ -33,4 +33,6 @@ export const PLATFORM_ADMIN_ONLY_PATHS = [
   '/admin/settings',
   '/admin/esp32-diagnostics',
   '/admin/ble-diagnostics',
+  '/admin/coffee-firmware',
+  '/admin/dispositivos',
 ] as const;

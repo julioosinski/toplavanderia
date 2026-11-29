@@ -46,7 +46,7 @@ type AudioVolumeKey = keyof typeof DEFAULT_AUDIO_VOLUMES;
 type AudioVolumeState = Record<AudioVolumeKey, number>;
 
 export default function MassageChairConfig() {
-  const { currentLaundry } = useLaundry();
+  const { currentLaundry, isSuperAdmin } = useLaundry();
   const { toast } = useToast();
   const [machines, setMachines] = useState<MassageMachine[]>([]);
   const [loading, setLoading] = useState(true);
@@ -270,7 +270,9 @@ export default function MassageChairConfig() {
             Poltrona de Massagem
           </h1>
           <p className="text-muted-foreground">
-            Gere o firmware ESP32, vincule o equipamento e libere sessões remotamente.
+            {isSuperAdmin
+              ? 'Gere o firmware ESP32, vincule o equipamento e libere sessões remotamente.'
+              : 'Ajuste volumes de áudio e libere sessões remotamente nas poltronas cadastradas.'}
           </p>
         </div>
 
@@ -279,13 +281,88 @@ export default function MassageChairConfig() {
             <CardHeader>
               <CardTitle>Cadastre uma poltrona</CardTitle>
               <CardDescription>
-                Em Máquinas, crie um equipamento do tipo &quot;Poltrona de massagem&quot; antes de
-                gerar o firmware.
+                Em Máquinas, crie um equipamento do tipo &quot;Poltrona de massagem&quot; para usar
+                este painel.
               </CardDescription>
             </CardHeader>
           </Card>
         )}
 
+        {!isSuperAdmin && machines.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Configuração da poltrona</CardTitle>
+              <CardDescription>
+                Volumes do DFPlayer e parâmetros salvos na máquina (sem acesso ao firmware).
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label>Poltrona</Label>
+                <Select value={selectedMachineId} onValueChange={setSelectedMachineId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione a poltrona" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {machines.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-4 rounded-lg border p-4">
+                <div>
+                  <h3 className="font-medium">Controle de volume dos áudios</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Ajuste de 0 a 30 (DFPlayer).
+                  </p>
+                </div>
+                <div className="space-y-4">
+                  {(Object.keys(DEFAULT_AUDIO_VOLUMES) as AudioVolumeKey[]).map((key) => {
+                    const label = key.replace('volume_audio_', 'Áudio ');
+                    const value = audioVolumes[key];
+                    return (
+                      <div key={key} className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label>{label}</Label>
+                          <span className="text-xs font-mono">
+                            {value} ({Math.round((value / 30) * 100)}%)
+                          </span>
+                        </div>
+                        <Slider
+                          min={0}
+                          max={30}
+                          step={1}
+                          value={[value]}
+                          onValueChange={(next) =>
+                            setAudioVolumes((prev) => ({ ...prev, [key]: next[0] ?? prev[key] }))
+                          }
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" onClick={handleResetAudioVolumes}>
+                    Restaurar volumes padrão
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => void handleSaveMachineConfig()}
+                    disabled={!selectedMachineId || savingMachineConfig}
+                  >
+                    {savingMachineConfig ? 'Salvando...' : 'Salvar configuração'}
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {isSuperAdmin && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -495,6 +572,7 @@ export default function MassageChairConfig() {
             </div>
           </CardContent>
         </Card>
+        )}
 
         <Card>
           <CardHeader>

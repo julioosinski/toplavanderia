@@ -30,6 +30,7 @@ import { Sofa, Coffee } from "lucide-react";
 import { ESP32PendingApproval } from "@/components/admin/ESP32PendingApproval";
 import { MachineMobileCards } from "@/components/admin/MachineMobileCards";
 import { SectionErrorBoundary } from "@/components/system/SectionErrorBoundary";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -86,6 +87,7 @@ export default function Machines() {
   } = permission;
   const isReleaseBlocked = requiresPermission && !canRelease;
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [machines, setMachines] = useState<Machine[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingMachine, setEditingMachine] = useState<Machine | null>(null);
@@ -254,6 +256,7 @@ export default function Machines() {
     setDialogOpen(false);
     setEditingMachine(null);
     loadMachines();
+    void queryClient.invalidateQueries({ queryKey: ['laundry-equipment-flags'] });
   };
 
   const isMachineInUse = (machine: Machine) =>
@@ -600,13 +603,15 @@ export default function Machines() {
                   </Link>
                 </Button>
               )}
-              <Button variant="outline" size="sm" className="min-h-11 sm:min-h-9 sm:size-default" asChild>
-                <Link to="/admin/massage-chair">
-                  <Sofa className="mr-1 sm:mr-2 h-4 w-4" />
-                  <span className="hidden sm:inline">Firmware Poltrona</span>
-                  <span className="sm:hidden">Poltrona</span>
-                </Link>
-              </Button>
+              {isSuperAdmin && (
+                <Button variant="outline" size="sm" className="min-h-11 sm:min-h-9 sm:size-default" asChild>
+                  <Link to="/admin/massage-chair">
+                    <Sofa className="mr-1 sm:mr-2 h-4 w-4" />
+                    <span className="hidden sm:inline">Firmware Poltrona</span>
+                    <span className="sm:hidden">Poltrona</span>
+                  </Link>
+                </Button>
+              )}
               {isSuperAdmin && <ESP32ConfigurationDialog />}
               <Button size="sm" className="min-h-11 sm:min-h-9 sm:size-default" onClick={() => {
                 setEditingMachine(null);

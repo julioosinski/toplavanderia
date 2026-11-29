@@ -45,7 +45,7 @@ const getErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : 'Erro desconhecido';
 
 export default function CoffeeMenu() {
-  const { currentLaundry } = useLaundry();
+  const { currentLaundry, isSuperAdmin } = useLaundry();
   const { toast } = useToast();
   const [products, setProducts] = useState<CoffeeProduct[]>([]);
   const [coffeeMachines, setCoffeeMachines] = useState<CoffeeMachine[]>([]);
@@ -208,12 +208,14 @@ export default function CoffeeMenu() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" asChild>
-              <Link to="/admin/coffee-firmware">
-                <Cpu className="mr-2 h-4 w-4" />
-                Firmware ESP32
-              </Link>
-            </Button>
+            {isSuperAdmin && (
+              <Button variant="outline" asChild>
+                <Link to="/admin/coffee-firmware">
+                  <Cpu className="mr-2 h-4 w-4" />
+                  Firmware ESP32
+                </Link>
+              </Button>
+            )}
             <Button onClick={openCreate} disabled={coffeeMachines.length === 0}>
               <Plus className="mr-2 h-4 w-4" />
               Novo produto

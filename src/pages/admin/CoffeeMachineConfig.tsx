@@ -19,6 +19,7 @@ import { Coffee, Copy, CheckCircle, Download, Zap, Cpu, ExternalLink } from 'luc
 import { buildEsp32CafeFirmware, downloadEsp32DeviceFirmware, readFirmwareVersionDefine, useCanonicalFirmwareSource } from '@/lib/esp32FirmwareDownload';
 import { adminRemoteRelease } from '@/lib/deviceRemoteRelease';
 import { reaisToCentavos } from '@/lib/money';
+import { RequirePlatformAdmin } from '@/components/admin/RequirePlatformAdmin';
 
 interface CoffeeMachine {
   id: string;
@@ -219,6 +220,7 @@ export default function CoffeeMachineConfig() {
   };
 
   return (
+    <RequirePlatformAdmin>
     <LaundryGuard>
       <div className="space-y-6 p-4 md:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -455,5 +457,6 @@ export default function CoffeeMachineConfig() {
         </Card>
       </div>
     </LaundryGuard>
+    </RequirePlatformAdmin>
   );
 }

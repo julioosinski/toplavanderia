@@ -49,6 +49,7 @@ import { NotificationsWidget } from "@/components/admin/NotificationsWidget";
 import { PasswordChangeDialog } from "@/components/admin/PasswordChangeDialog";
 import { useTheme } from "next-themes";
 import type { User } from "@supabase/supabase-js";
+import { useLaundryEquipmentFlags } from "@/hooks/useLaundryEquipmentFlags";
 
 type RoleBadgeVariant = "default" | "secondary" | "outline";
 
@@ -59,6 +60,8 @@ type MenuItem = {
   operatorAllowed?: boolean;
   adminOnly?: boolean;
   superAdminOnly?: boolean;
+  /** Exibe o item só se existir máquina desse tipo na lavanderia atual */
+  requiresEquipment?: 'coffee' | 'massage';
 };
 
 type MenuGroup = {
@@ -74,9 +77,9 @@ const menuGroups: MenuGroup[] = [
       { title: "Máquinas", url: "/admin/machines", icon: WashingMachine },
       { title: "Vendas", url: "/admin/financeiro", icon: BarChart3, adminOnly: true },
       { title: "Dispositivos", url: "/admin/dispositivos", icon: Activity, superAdminOnly: true },
-      { title: "Cardápio Café", url: "/admin/coffee-menu", icon: Coffee },
+      { title: "Cardápio Café", url: "/admin/coffee-menu", icon: Coffee, requiresEquipment: 'coffee' },
       { title: "Firmware Café", url: "/admin/coffee-firmware", icon: Cpu, superAdminOnly: true },
-      { title: "Poltrona Massagem", url: "/admin/massage-chair", icon: Sofa },
+      { title: "Poltrona Massagem", url: "/admin/massage-chair", icon: Sofa, requiresEquipment: 'massage' },
     ],
   },
   {
@@ -92,6 +95,7 @@ const menuGroups: MenuGroup[] = [
 function AdminSidebar() {
   const location = useLocation();
   const { isSuperAdmin, isAdmin, userRole } = useLaundry();
+  const { hasCoffee, hasMassage } = useLaundryEquipmentFlags();
   const isOperatorOnly = userRole === 'operator' && !isAdmin && !isSuperAdmin;
 
   const filteredGroups = menuGroups
@@ -101,6 +105,8 @@ function AdminSidebar() {
         if (isOperatorOnly) return item.operatorAllowed === true;
         if (item.superAdminOnly && !isSuperAdmin) return false;
         if (item.adminOnly && !isAdmin) return false;
+        if (item.requiresEquipment === 'coffee' && !hasCoffee) return false;
+        if (item.requiresEquipment === 'massage' && !hasMassage) return false;
         return true;
       }),
     }))
