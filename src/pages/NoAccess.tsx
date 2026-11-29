@@ -27,8 +27,8 @@ export default function NoAccess() {
           <CardTitle className="text-xl">Sem acesso ao painel</CardTitle>
           <CardDescription>
             Sua conta está ativa, mas o perfil <strong>{userRole || 'atual'}</strong> não inclui o painel
-            administrativo. Peça a um administrador para atribuir o perfil <em>Operador</em> ou{' '}
-            <em>Administrador</em> à sua conta.
+            administrativo. Peça ao administrador da plataforma para atribuir o perfil{' '}
+            <em>Dono da lavanderia</em> ou <em>Operador</em>.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">

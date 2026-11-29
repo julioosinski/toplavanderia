@@ -75,7 +75,7 @@ export const SettingsForm = ({ settings, onUpdate, isUpdating, canEdit = true }:
       {!canEdit && (
         <Alert className="mb-4 border-amber-200 bg-amber-50 dark:bg-amber-950/30">
           <AlertDescription>
-            Perfil <strong>operador</strong>: visualização das configurações. Para alterar, peça a um <strong>administrador</strong>.
+            Somente o <strong>administrador da plataforma</strong> pode alterar estas configurações.
           </AlertDescription>
         </Alert>
       )}

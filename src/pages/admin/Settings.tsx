@@ -1,5 +1,6 @@
 import { SettingsTab } from "@/components/admin/SettingsTab";
 import { LaundryGuard } from "@/components/admin/LaundryGuard";
+import { RequirePlatformAdmin } from "@/components/admin/RequirePlatformAdmin";
 import { useLaundry } from "@/hooks/useLaundry";
 import { SectionErrorBoundary } from "@/components/system/SectionErrorBoundary";
 
@@ -7,6 +8,7 @@ export default function Settings() {
   const { currentLaundry } = useLaundry();
   
   return (
+    <RequirePlatformAdmin>
     <LaundryGuard>
       <div className="space-y-6 animate-in fade-in duration-500">
         <div>
@@ -21,5 +23,6 @@ export default function Settings() {
         </SectionErrorBoundary>
       </div>
     </LaundryGuard>
+    </RequirePlatformAdmin>
   );
 }

@@ -7,11 +7,13 @@ import { ESP32FirmwareOta } from "@/components/admin/ESP32FirmwareOta";
 import ESP32Diagnostics from "@/pages/admin/ESP32Diagnostics";
 import BLEDiagnostics from "@/pages/admin/BLEDiagnostics";
 import { useLaundry } from "@/hooks/useLaundry";
+import { RequirePlatformAdmin } from "@/components/admin/RequirePlatformAdmin";
 
 export default function Dispositivos() {
-  const { isAdmin } = useLaundry();
+  const { isSuperAdmin } = useLaundry();
 
   return (
+    <RequirePlatformAdmin>
     <LaundryGuard>
       <AdminHubTabs
         title="Dispositivos"
@@ -23,7 +25,7 @@ export default function Dispositivos() {
           {
             id: "firmware",
             label: "Firmware",
-            content: isAdmin ? (
+            content: isSuperAdmin ? (
               <div className="space-y-6">
                 <SectionErrorBoundary title="Falha ao carregar aprovação de ESP32.">
                   <ESP32PendingApproval />
@@ -44,5 +46,6 @@ export default function Dispositivos() {
         ]}
       />
     </LaundryGuard>
+    </RequirePlatformAdmin>
   );
 }

@@ -15,6 +15,8 @@ export interface LaundryContextType {
   canManageUsers: boolean;
   /** Liberação manual depende de autorização explícita (gerente/operador). */
   requiresReleasePermission: boolean;
+  /** IDs das lavanderias vinculadas ao usuário (via user_roles) */
+  authorizedLaundryIds: string[];
   /** Super admin com visão consolidada (todas as lavanderias) — use no dashboard */
   isViewingAllLaundries: boolean;
   /** Login com perfil sem acesso ao painel (ex.: user, totem_device) */

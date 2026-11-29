@@ -167,15 +167,29 @@ serve(async (req) => {
       if (isNewUser) await supabaseAdmin.auth.admin.deleteUser(userId).catch(() => undefined)
     }
 
-    const { data: existingRole } = await supabaseAdmin
+    let existingRoleQuery = supabaseAdmin
       .from('user_roles')
       .select('id')
       .eq('user_id', userId)
       .eq('role', body.role)
-      .maybeSingle()
+
+    if (targetLaundryId) {
+      existingRoleQuery = existingRoleQuery.eq('laundry_id', targetLaundryId)
+    } else if (body.role !== 'super_admin') {
+      existingRoleQuery = existingRoleQuery.is('laundry_id', null)
+    }
+
+    const { data: existingRole } = await existingRoleQuery.maybeSingle()
 
     if (existingRole) {
-      return jsonResponse({ error: 'Este usuário já possui essa função' }, 409)
+      return jsonResponse(
+        {
+          error: targetLaundryId
+            ? 'Este usuário já possui essa função nesta lavanderia'
+            : 'Este usuário já possui essa função',
+        },
+        409
+      )
     }
 
     const { error: insertRoleError } = await supabaseAdmin

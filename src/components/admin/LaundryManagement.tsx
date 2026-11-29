@@ -447,7 +447,11 @@ export const LaundryManagement = () => {
               <TabsContent value="admins" className="space-y-4">
                 {/* Formulário para adicionar admin */}
                 <form onSubmit={handleAddAdmin} className="space-y-4 p-4 border rounded-lg">
-                  <h4 className="font-semibold">Adicionar Administrador</h4>
+                  <h4 className="font-semibold">Vincular dono da lavanderia</h4>
+                  <p className="text-sm text-muted-foreground">
+                    Use o mesmo e-mail de um dono já cadastrado para liberar acesso a{" "}
+                    <strong>outra unidade</strong> sem criar conta nova.
+                  </p>
                   <div className="space-y-2">
                     <Label htmlFor="adminName">Nome Completo *</Label>
                     <Input

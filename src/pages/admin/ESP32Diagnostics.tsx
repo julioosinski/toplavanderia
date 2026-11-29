@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useLaundry } from "@/hooks/useLaundry";
 import { LaundryGuard } from "@/components/admin/LaundryGuard";
+import { RequirePlatformAdmin } from "@/components/admin/RequirePlatformAdmin";
 import { Activity, AlertTriangle, CheckCircle, RefreshCw, WifiOff, Zap, Wifi, Clock } from "lucide-react";
 
 interface ESP32Status {
@@ -182,6 +183,7 @@ export default function ESP32Diagnostics({ embedded = false }: ESP32DiagnosticsP
   };
 
   return (
+    <RequirePlatformAdmin>
     <LaundryGuard>
       {loading ? (
         <div className="space-y-6 animate-pulse">
@@ -370,5 +372,6 @@ export default function ESP32Diagnostics({ embedded = false }: ESP32DiagnosticsP
         </div>
       )}
     </LaundryGuard>
+    </RequirePlatformAdmin>
   );
 }

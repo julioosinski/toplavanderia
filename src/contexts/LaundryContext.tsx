@@ -18,6 +18,7 @@ export const LaundryProvider = ({ children }: { children: ReactNode }) => {
   const [error, setError] = useState<string | null>(null);
   const [isViewingAllLaundries, setIsViewingAllLaundries] = useState(false);
   const [panelAccessDenied, setPanelAccessDenied] = useState(false);
+  const [authorizedLaundryIds, setAuthorizedLaundryIds] = useState<string[]>([]);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -70,6 +71,20 @@ export const LaundryProvider = ({ children }: { children: ReactNode }) => {
     }
 
     return byPriority[0];
+  }, []);
+
+  const fetchAccessibleLaundries = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('laundries')
+      .select('*')
+      .eq('is_active', true)
+      .order('name');
+
+    if (error) {
+      console.error('Error fetching accessible laundries:', error);
+      return [];
+    }
+    return (data || []) as Laundry[];
   }, []);
 
   const fetchLaundries = useCallback(async () => {
@@ -211,6 +226,15 @@ export const LaundryProvider = ({ children }: { children: ReactNode }) => {
       const roleData = selectUserRole(userRoles as { role: AppRole; laundry_id: string | null }[], savedLaundryId);
       debugLaundry('[LaundryContext] Role encontrada:', roleData);
 
+      const laundryIds = [
+        ...new Set(
+          (userRoles ?? [])
+            .map((r) => r.laundry_id)
+            .filter((id): id is string => typeof id === 'string' && id.length > 0)
+        ),
+      ];
+      setAuthorizedLaundryIds(laundryIds);
+
       if (!roleData) {
         setLoading(false);
         setError('Você não tem permissão para acessar o painel administrativo. Entre em contato com o administrador.');
@@ -256,21 +280,41 @@ export const LaundryProvider = ({ children }: { children: ReactNode }) => {
           setCurrentLaundry(laundriesList[0]);
         }
       }
-      // Se admin/operator, buscar apenas sua lavanderia
-      else if (roleData.laundry_id) {
+      else {
         setIsViewingAllLaundries(false);
-        debugLaundry('[LaundryContext] Admin/Operator - buscando lavanderia específica...');
-        const laundry = await fetchCurrentLaundry(roleData.laundry_id);
-        debugLaundry('[LaundryContext] Lavanderia encontrada:', laundry?.name);
-        
-        if (!laundry) {
-          throw new Error('Lavanderia não encontrada. Entre em contato com o administrador.');
+        debugLaundry('[LaundryContext] Buscando lavanderias autorizadas...');
+        const accessible = await fetchAccessibleLaundries();
+        debugLaundry('[LaundryContext] Lavanderias autorizadas:', accessible.length);
+
+        if (accessible.length === 0) {
+          throw new Error(
+            'Nenhuma lavanderia vinculada à sua conta. Peça ao administrador da plataforma para autorizar o acesso.'
+          );
         }
-        
-        setCurrentLaundry(laundry);
-        setLaundries([laundry]);
-      } else {
-        throw new Error('Seu perfil não está associado a nenhuma lavanderia. Entre em contato com o administrador.');
+
+        setLaundries(accessible);
+
+        const savedValid =
+          savedLaundryId &&
+          savedLaundryId !== 'all' &&
+          accessible.find((l) => l.id === savedLaundryId);
+
+        if (savedValid) {
+          const laundry = await fetchCurrentLaundry(savedLaundryId);
+          if (laundry) {
+            setCurrentLaundry(laundry);
+            const scoped = selectUserRole(
+              userRoles as { role: AppRole; laundry_id: string | null }[],
+              savedLaundryId
+            );
+            if (scoped) setUserRole(scoped.role);
+          } else {
+            setCurrentLaundry(accessible[0]);
+          }
+        } else {
+          setCurrentLaundry(accessible[0]);
+          await nativeStorage.setItem('selectedLaundryId', accessible[0].id);
+        }
       }
 
       debugLaundry('[LaundryContext] Inicialização concluída com sucesso');
@@ -288,7 +332,7 @@ export const LaundryProvider = ({ children }: { children: ReactNode }) => {
     } finally {
       initializingRef.current = false;
     }
-  }, [fetchCurrentLaundry, fetchLaundries, fetchUserRoles, selectUserRole, toast]);
+  }, [fetchAccessibleLaundries, fetchCurrentLaundry, fetchLaundries, fetchUserRoles, selectUserRole, toast]);
 
   useEffect(() => {
     void initializeLaundryContext();
@@ -311,6 +355,7 @@ export const LaundryProvider = ({ children }: { children: ReactNode }) => {
         setLaundries([]);
         setIsViewingAllLaundries(false);
         setPanelAccessDenied(false);
+        setAuthorizedLaundryIds([]);
         setLoading(false);
         setError(null);
       }
@@ -396,6 +441,7 @@ export const LaundryProvider = ({ children }: { children: ReactNode }) => {
         isOperator,
         canManageUsers,
         requiresReleasePermission,
+        authorizedLaundryIds,
         isViewingAllLaundries,
         panelAccessDenied,
         laundries,

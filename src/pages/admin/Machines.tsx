@@ -591,13 +591,15 @@ export default function Machines() {
           </div>
           {!isOperator && (
             <div className="flex gap-2 flex-wrap">
-              <Button variant="outline" size="sm" className="min-h-11 sm:min-h-9 sm:size-default" asChild>
-                <Link to="/admin/coffee-firmware">
-                  <Coffee className="mr-1 sm:mr-2 h-4 w-4" />
-                  <span className="hidden sm:inline">Firmware Café</span>
-                  <span className="sm:hidden">Café</span>
-                </Link>
-              </Button>
+              {isSuperAdmin && (
+                <Button variant="outline" size="sm" className="min-h-11 sm:min-h-9 sm:size-default" asChild>
+                  <Link to="/admin/coffee-firmware">
+                    <Coffee className="mr-1 sm:mr-2 h-4 w-4" />
+                    <span className="hidden sm:inline">Firmware Café</span>
+                    <span className="sm:hidden">Café</span>
+                  </Link>
+                </Button>
+              )}
               <Button variant="outline" size="sm" className="min-h-11 sm:min-h-9 sm:size-default" asChild>
                 <Link to="/admin/massage-chair">
                   <Sofa className="mr-1 sm:mr-2 h-4 w-4" />
@@ -605,7 +607,7 @@ export default function Machines() {
                   <span className="sm:hidden">Poltrona</span>
                 </Link>
               </Button>
-              <ESP32ConfigurationDialog />
+              {isSuperAdmin && <ESP32ConfigurationDialog />}
               <Button size="sm" className="min-h-11 sm:min-h-9 sm:size-default" onClick={() => {
                 setEditingMachine(null);
                 setDialogOpen(true);
@@ -620,7 +622,7 @@ export default function Machines() {
 
         {limitBadge}
 
-        {!isOperator && (
+        {isSuperAdmin && !isOperator && (
           <SectionErrorBoundary title="Falha ao carregar pendências de ESP32.">
             <ESP32PendingApproval />
           </SectionErrorBoundary>

@@ -21,7 +21,9 @@ export const LaundrySelector = () => {
   } = useLaundry();
   const [isChanging, setIsChanging] = useState(false);
 
-  if (!isSuperAdmin || laundries.length <= 1) {
+  const canSwitchLaundry = isSuperAdmin ? laundries.length > 0 : laundries.length > 1;
+
+  if (!canSwitchLaundry) {
     return (
       <div className="flex items-center gap-2 min-w-0">
         <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -57,12 +59,14 @@ export const LaundrySelector = () => {
           <SelectValue placeholder="Lavanderia" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">
-            <div className="flex items-center gap-2">
-              <Building2 className="h-3 w-3" />
-              Todas (visão consolidada)
-            </div>
-          </SelectItem>
+          {isSuperAdmin && (
+            <SelectItem value="all">
+              <div className="flex items-center gap-2">
+                <Building2 className="h-3 w-3" />
+                Todas (visão consolidada)
+              </div>
+            </SelectItem>
+          )}
           {laundries.map((laundry) => (
             <SelectItem key={laundry.id} value={laundry.id}>
               <div className="flex items-center gap-2">

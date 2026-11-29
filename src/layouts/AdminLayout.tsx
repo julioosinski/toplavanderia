@@ -73,9 +73,9 @@ const menuGroups: MenuGroup[] = [
       { title: "Dashboard", url: "/admin/dashboard", icon: LayoutDashboard, operatorAllowed: true },
       { title: "Máquinas", url: "/admin/machines", icon: WashingMachine },
       { title: "Vendas", url: "/admin/financeiro", icon: BarChart3, adminOnly: true },
-      { title: "Dispositivos", url: "/admin/dispositivos", icon: Activity, adminOnly: true },
+      { title: "Dispositivos", url: "/admin/dispositivos", icon: Activity, superAdminOnly: true },
       { title: "Cardápio Café", url: "/admin/coffee-menu", icon: Coffee },
-      { title: "Firmware Café", url: "/admin/coffee-firmware", icon: Cpu },
+      { title: "Firmware Café", url: "/admin/coffee-firmware", icon: Cpu, superAdminOnly: true },
       { title: "Poltrona Massagem", url: "/admin/massage-chair", icon: Sofa },
     ],
   },
@@ -84,7 +84,7 @@ const menuGroups: MenuGroup[] = [
     items: [
       { title: "Usuários", url: "/admin/users", icon: Users, adminOnly: true },
       { title: "Lavanderias", url: "/admin/laundries", icon: Store, superAdminOnly: true },
-      { title: "Configurações", url: "/admin/settings", icon: Settings },
+      { title: "Configurações", url: "/admin/settings", icon: Settings, superAdminOnly: true },
     ],
   },
 ];
@@ -357,10 +357,12 @@ export default function AdminLayout() {
                       <Key className="mr-2 h-4 w-4" />
                       Trocar Senha
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => navigate("/admin/settings")}>
-                      <Settings className="mr-2 h-4 w-4" />
-                      Configurações
-                    </DropdownMenuItem>
+                    {isSuperAdmin && (
+                      <DropdownMenuItem onClick={() => navigate("/admin/settings")}>
+                        <Settings className="mr-2 h-4 w-4" />
+                        Configurações
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem onClick={handleSignOut}>
                       <LogOut className="mr-2 h-4 w-4" />
                       Sair

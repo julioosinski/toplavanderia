@@ -23,6 +23,8 @@ import {
   Download,
 } from "lucide-react";
 import { useBLEDiagnostics, type BLEDevice } from "@/hooks/useBLEDiagnostics";
+import { RequirePlatformAdmin } from "@/components/admin/RequirePlatformAdmin";
+import { LaundryGuard } from "@/components/admin/LaundryGuard";
 
 interface BLEDiagnosticsProps {
   embedded?: boolean;
@@ -52,6 +54,8 @@ export default function BLEDiagnostics({ embedded = false }: BLEDiagnosticsProps
 
   if (!isNative) {
     return (
+      <RequirePlatformAdmin>
+      <LaundryGuard>
       <div className="space-y-6 animate-in fade-in duration-500">
         {!embedded && (
         <div>
@@ -70,10 +74,14 @@ export default function BLEDiagnostics({ embedded = false }: BLEDiagnosticsProps
           </CardContent>
         </Card>
       </div>
+      </LaundryGuard>
+      </RequirePlatformAdmin>
     );
   }
 
   return (
+    <RequirePlatformAdmin>
+    <LaundryGuard>
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {!embedded && (
@@ -379,6 +387,8 @@ export default function BLEDiagnostics({ embedded = false }: BLEDiagnosticsProps
         </CardContent>
       </Card>
     </div>
+    </LaundryGuard>
+    </RequirePlatformAdmin>
   );
 }
 
