@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    const expired = await supabase.rpc("expire_stale_payment_sessions", { _max_age_minutes: 30 });
+    const expired = await supabase.rpc("expire_stale_payment_sessions", { _max_age_minutes: 3 });
     if (expired.error) {
       console.warn("expire_stale_payment_sessions:", expired.error.message);
     }

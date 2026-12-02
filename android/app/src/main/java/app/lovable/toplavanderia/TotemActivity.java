@@ -2940,14 +2940,13 @@ public class TotemActivity extends Activity {
                 && error != null
                 && error.toLowerCase(java.util.Locale.ROOT).contains("tempo esgotado");
             if (uncertainCieloTimeout) {
-                Log.w(TAG, "Timeout Cielo sem cancelamento financeiro confirmado; TX preservada: "
+                Log.w(TAG, "Timeout Cielo — cancelando TX pending (reconcile revive se aprovado depois): "
                     + pendingId);
-            } else {
-                new Thread(() -> {
-                    boolean cancelled = supabaseHelper.cancelTotemTransactionById(pendingId);
-                    Log.d(TAG, "Pending cancelada após erro de pagamento (" + pendingId + "): " + cancelled);
-                }).start();
             }
+            new Thread(() -> {
+                boolean cancelled = supabaseHelper.cancelTotemTransactionById(pendingId);
+                Log.d(TAG, "Pending cancelada após erro de pagamento (" + pendingId + "): " + cancelled);
+            }).start();
         }
 
         String displayError = error;
