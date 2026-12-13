@@ -87,20 +87,110 @@ const fetchCieloOrderByReference = async (
       const ref = String(order?.reference ?? order?.number ?? "");
       if (ref !== reference) continue;
       const status = String(order?.status ?? "").toUpperCase();
-      const paid = ["PAID", "CLOSED"].includes(status);
       const payments = order?.payments ?? order?.Transactions ?? [];
       const firstPayment = Array.isArray(payments) ? payments[0] : null;
+      const paymentStatus = String(
+        firstPayment?.status ?? firstPayment?.paymentStatus ?? "",
+      ).toUpperCase();
+      const paidStatuses = ["PAID", "CLOSED", "APPROVED", "CONFIRMED"];
+      const paid = paidStatuses.includes(status) || paidStatuses.includes(paymentStatus);
       return {
         paid,
         orderId: order?.id ? String(order.id) : undefined,
         paymentId: firstPayment?.id ? String(firstPayment.id) : undefined,
-        status,
+        status: paymentStatus || status,
       };
     }
   } catch (e) {
     console.warn("Cielo order lookup failed:", getErrorMessage(e));
   }
   return { paid: false };
+};
+
+type PixRecoverySession = {
+  id: string;
+  transaction_id: string;
+  external_reference: string | null;
+  laundry_id: string;
+  provider: string;
+  state: string;
+  payment_method: string | null;
+  transactions: {
+    status: string;
+    total_amount: number;
+    payment_method: string | null;
+  } | null;
+};
+
+const recoverPaidPixBeforeExpire = async (
+  supabase: ReturnType<typeof createClient>,
+): Promise<number> => {
+  const since = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+  const { data, error } = await supabase
+    .from("payment_sessions")
+    .select(
+      "id, transaction_id, external_reference, laundry_id, provider, state, payment_method, transactions(status, total_amount, payment_method)",
+    )
+    .eq("provider", "cielo")
+    .in("state", ["CREATED", "PAYMENT_PENDING", "EXPIRED", "CANCELLED"])
+    .is("cielo_payment_id", null)
+    .gte("created_at", since)
+    .limit(40);
+
+  if (error) {
+    console.warn("recoverPaidPixBeforeExpire:", error.message);
+    return 0;
+  }
+
+  const settingsCache = new Map<string, CieloSettings | null>();
+  let recovered = 0;
+
+  for (const session of (data ?? []) as PixRecoverySession[]) {
+    const reference = session.external_reference?.trim();
+    const rawTx = session.transactions as PixRecoverySession["transactions"] | PixRecoverySession["transactions"][] | null;
+    const tx = Array.isArray(rawTx) ? rawTx[0] : rawTx;
+    if (!reference || !tx) continue;
+    if (tx.status === "completed" && session.state === "PAYMENT_PENDING") {
+      // Máquina já pulsou, mas a Cielo não foi gravada. Ainda vale buscar o id.
+    } else if (!["pending", "processing", "cancelled", "completed"].includes(tx.status)) {
+      continue;
+    }
+
+    let settings = settingsCache.get(session.laundry_id);
+    if (settings === undefined) {
+      const { data: loaded } = await supabase
+        .from("system_settings")
+        .select("cielo_client_id, cielo_access_token, cielo_merchant_code, cielo_environment")
+        .eq("laundry_id", session.laundry_id)
+        .maybeSingle<CieloSettings>();
+      settings = loaded ?? null;
+      settingsCache.set(session.laundry_id, settings);
+    }
+    if (!settings) continue;
+
+    const cielo = await fetchCieloOrderByReference(settings, reference);
+    if (!cielo.paid) continue;
+
+    const { data: marked } = await supabase.rpc("mark_totem_payment_authorized", {
+      _transaction_id: session.transaction_id,
+      _payment_method: session.payment_method ?? tx.payment_method,
+      _cielo_payment_id: cielo.paymentId ?? null,
+      _amount_cents: Math.round(Number(tx.total_amount) * 100),
+      _extra: { reconciled_by: "reconcile-payments", cielo_order_id: cielo.orderId ?? null },
+    });
+
+    if (marked && tx.status !== "completed") {
+      await supabase.rpc("enqueue_totem_machine_release", {
+        _transaction_id: session.transaction_id,
+      });
+    }
+    recovered += 1;
+    console.log(
+      `PIX recuperado tx=${session.transaction_id} ref=${reference} status=${cielo.status} marked=${marked}`,
+    );
+  }
+
+  return recovered;
 };
 
 Deno.serve(async (req) => {
@@ -120,6 +210,8 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
+
+    const recovered = await recoverPaidPixBeforeExpire(supabase);
 
     const expired = await supabase.rpc("expire_stale_payment_sessions", { _max_age_minutes: 3 });
     if (expired.error) {
@@ -222,6 +314,7 @@ Deno.serve(async (req) => {
 
     return new Response(
       JSON.stringify({
+        pix_recovered: recovered,
         expired_sessions: expired.data ?? 0,
         orphans_checked: results.length,
         results,

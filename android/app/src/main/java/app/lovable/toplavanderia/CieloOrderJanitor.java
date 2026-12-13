@@ -51,6 +51,30 @@ public final class CieloOrderJanitor {
     /** Reference de checkout com estorno pendente — não fechar no janitor. */
     private static volatile String protectedRefundReference = "";
 
+    /** PIX ainda dentro da janela de confirmação — não fechar mesmo se o status seguir ENTERED. */
+    private static final java.util.Set<String> protectedOpenReferences =
+        java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
+    public static void protectOpenReference(String reference) {
+        if (reference == null) {
+            return;
+        }
+        String trimmed = reference.trim();
+        if (!trimmed.isEmpty()) {
+            protectedOpenReferences.add(trimmed);
+        }
+    }
+
+    public static void releaseOpenReference(String reference) {
+        if (reference == null) {
+            return;
+        }
+        String trimmed = reference.trim();
+        if (!trimmed.isEmpty()) {
+            protectedOpenReferences.remove(trimmed);
+        }
+    }
+
     public static void setProtectedRefundReference(String reference) {
         protectedRefundReference = reference == null ? "" : reference.trim();
     }
@@ -576,10 +600,14 @@ public final class CieloOrderJanitor {
 
             String orderRef = order.optString("reference", order.optString("number", ""));
             String protectedRef = protectedRefundReference;
-            if (protectedRef != null && !protectedRef.isEmpty()
-                    && protectedRef.equals(orderRef)) {
+            boolean keepOpen = protectedRef != null && !protectedRef.isEmpty()
+                    && protectedRef.equals(orderRef);
+            if (!keepOpen && orderRef != null && protectedOpenReferences.contains(orderRef)) {
+                keepOpen = true;
+            }
+            if (keepOpen) {
                 Log.i(TAG, "Janitor: preservando pedido ref=" + orderRef
-                    + " (estorno/confirmação ESP pendente)");
+                    + " (PIX em confirmação ou estorno pendente)");
                 seen.add(orderId);
                 continue;
             }

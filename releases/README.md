@@ -71,7 +71,10 @@ adb install -r app\build\outputs\apk\release\app-release.apk
 
 | Arquivo | versionName | Uso |
 |---------|-------------|-----|
-| `TopLavanderia-Totem-2.2.131-cieloStore.apk` | 2.2.131 | **Atual** — cancela TX pending no timeout Cielo (~90s); Cielo Store |
+| `TopLavanderia-Totem-2.2.134-cieloStore.apk` | 2.2.134 | **Atual** — se a Cielo recusar na hora, limpa pedido preso e reabre o pagamento; erro permanece na tela |
+| `TopLavanderia-Totem-2.2.133-cieloStore.apk` | 2.2.133 | mostra o erro da Cielo (a grade não cobre a tela vermelha) |
+| `TopLavanderia-Totem-2.2.132-cieloStore.apk` | 2.2.132 | PIX usa a mesma referência da Cielo e não fecha pedido ainda confirmável |
+| `TopLavanderia-Totem-2.2.131-cieloStore.apk` | 2.2.131 | cancela TX pending no timeout Cielo (~90s); Cielo Store |
 | `TopLavanderia-Totem-2.2.128-cielo.apk` | 2.2.128 | reabre a grade após reboot da LIO / launcher Cielo |
 | `TopLavanderia-Totem-2.2.127-cielo.apk` | 2.2.127 | grade livre na hora; pulso ESP em background |
 | `TopLavanderia-Totem-2.2.126-cielo.apk` | 2.2.126 | esperava ESP confirmar o pulso antes de voltar à grade |

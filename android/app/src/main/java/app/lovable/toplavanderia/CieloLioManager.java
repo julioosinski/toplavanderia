@@ -52,6 +52,10 @@ public class CieloLioManager implements PaymentManager {
     private static final long END_SESSION_DELAY_MS = 2500L;
     private static final long REVERSAL_CALLBACK_TIMEOUT_MS = 45_000L;
     private static long lastSuccessfulPaymentAtMs;
+    /** Uma reabertura automática quando a Cielo recusa o checkout em menos de 2,5s. */
+    private boolean immediateCheckoutRetryUsed;
+    /** Evita o finally apagar a referência quando o checkout acabou de ser reaberto. */
+    private boolean suppressCheckoutFinalize;
     private static Runnable pendingEndSessionRunnable;
     private static int pendingEndSessionId;
     private static final Handler END_SESSION_HANDLER = new Handler(Looper.getMainLooper());
@@ -214,6 +218,7 @@ public class CieloLioManager implements PaymentManager {
             final String cMerchant = merchantCodeForJanitor();
             final String cEnv = this.environment;
             new Thread(() -> {
+                protectLivePixReferences(null);
                 int n = CieloOrderJanitor.closeUnpaidOpenOrdersQuick(
                     cId, cToken, cMerchant, CieloOrderJanitor.resolveEnvironment(cEnv));
                 Log.i(TAG, "Limpeza ao iniciar: " + n + " pedido(s) encerrado(s)"
@@ -246,6 +251,29 @@ public class CieloLioManager implements PaymentManager {
     @Override
     public boolean isProcessing() {
         return isProcessing;
+    }
+
+    /**
+     * Checkout marcado como em andamento, mas a tela da Cielo não está mais no cliente.
+     * Libera para um novo pagamento. Recusa só se o deep link acabou de abrir (menos de 3s).
+     */
+    public boolean releaseStuckProcessingForNewPayment() {
+        if (!isProcessing) {
+            return true;
+        }
+        long age = lastDeepLinkLaunchAtMs <= 0L
+            ? Long.MAX_VALUE
+            : System.currentTimeMillis() - lastDeepLinkLaunchAtMs;
+        if (age < 3000L) {
+            return false;
+        }
+        Log.w(TAG, "Liberando checkout Cielo preso há " + age + "ms");
+        finishProcessingAfterCallback();
+        clearBoundCheckout();
+        CieloPaymentForegroundService.stop(context);
+        CieloPaymentSessionHelper.endSession(context);
+        clearPendingTransaction();
+        return true;
     }
 
     /** Pagamento aberto na Cielo há tempo demais sem callback. PIX: janela SOFT (UI). */
@@ -388,6 +416,7 @@ public class CieloLioManager implements PaymentManager {
         // Fecha só pedidos NÃO pagos. Fechar PAID destrói PIX já cobrado sem callback.
         new Thread(() -> {
             try {
+                protectLivePixReferences(null);
                 String merchant = merchantCodeForJanitor();
                 String cieloEnv = CieloOrderJanitor.resolveEnvironment(environment);
                 int purged = CieloOrderJanitor.closeUnpaidOpenOrdersQuick(
@@ -467,10 +496,12 @@ public class CieloLioManager implements PaymentManager {
         try {
             long baseCents = Math.round(amount * 100.0d);
             long amountCents = CieloAmountDedup.chargeCents(context, baseCents);
-            String reference = buildUniqueCieloReference();
-            if (orderId != null && !orderId.isEmpty()) {
-                Log.d(TAG, "Pending Supabase (correlação local): " + orderId);
-            }
+            // A mesma referência já foi gravada na payment_session. Gerar outra
+            // impede o servidor de achar o PIX pago na Cielo.
+            String reference = orderId != null && !orderId.trim().isEmpty()
+                ? orderId.trim()
+                : buildUniqueCieloReference();
+            protectLivePixReferences(reference);
 
             String paymentCode = resolvePaymentCode(paymentType);
             String merchant = merchantCodeForJanitor();
@@ -495,6 +526,7 @@ public class CieloLioManager implements PaymentManager {
             activeInstance = this;
             isProcessing = true;
             paidOrderCleanupDone = false;
+            immediateCheckoutRetryUsed = false;
             pendingReference = reference;
             pendingAmountCents = amountCents;
             pendingPaymentCode = paymentCode;
@@ -922,7 +954,7 @@ public class CieloLioManager implements PaymentManager {
 
         if (uri == null) {
             CieloPaymentSessionHelper.endSession(context);
-            notifyPaymentError("Resposta Cielo invalida");
+            failCheckout("Resposta Cielo invalida");
             return;
         }
 
@@ -932,7 +964,7 @@ public class CieloLioManager implements PaymentManager {
             String responseCode = uri.getQueryParameter("responsecode");
 
             if (responseBase64 == null || responseBase64.isEmpty()) {
-                notifyPaymentError("Resposta Cielo sem payload");
+                failCheckout("Resposta Cielo sem payload");
                 return;
             }
 
@@ -947,14 +979,14 @@ public class CieloLioManager implements PaymentManager {
                 String reason = json.optString("reason", "Erro desconhecido");
                 Log.w(TAG, "Cielo erro (code=" + code + "): " + reason + " | payload=" + decoded);
                 schedulePostCheckoutCleanup("error-code-" + code);
-                notifyPaymentError(formatCieloErrorMessage(code, reason));
+                failCheckout(formatCieloErrorMessage(code, reason));
                 return;
             }
 
             // Doc Cielo: responsecode=0 sucesso; =2 cancelamento/erro.
             if ("2".equals(responseCode)) {
                 schedulePostCheckoutCleanup("cancelled");
-                notifyPaymentError("Pagamento cancelado ou recusado (responsecode=2)");
+                failCheckout("Pagamento cancelado ou recusado (responsecode=2)");
                 return;
             }
             if (responseCode != null && !responseCode.isEmpty() && !"0".equals(responseCode)) {
@@ -1018,8 +1050,9 @@ public class CieloLioManager implements PaymentManager {
             if (paymentFields != null) {
                 String statusCode = paymentFields.optString("statusCode", "");
                 if ("2".equals(statusCode)) {
-                    notifyPaymentError("Transacao cancelada pela Cielo (statusCode=2)");
-                    activeInstance = null;
+                    if (!failCheckout("Transacao cancelada pela Cielo (statusCode=2)")) {
+                        activeInstance = null;
+                    }
                     return;
                 }
                 if (!isPixPayment && !statusCode.isEmpty() && !"1".equals(statusCode)) {
@@ -1064,13 +1097,14 @@ public class CieloLioManager implements PaymentManager {
                 + " paymentId=" + paymentId);
         } catch (Exception e) {
             Log.e(TAG, "Erro ao processar callback Cielo", e);
-            notifyPaymentError("Erro ao processar retorno Cielo: " + e.getMessage());
+            failCheckout("Erro ao processar retorno Cielo: " + e.getMessage());
         } finally {
-            if (finalizeCheckout) {
+            if (finalizeCheckout && !suppressCheckoutFinalize) {
                 scheduleEndPaymentSession();
                 clearPendingTransaction();
                 dropActiveInstance();
             }
+            suppressCheckoutFinalize = false;
         }
     }
 
@@ -1227,6 +1261,7 @@ public class CieloLioManager implements PaymentManager {
             .putString(KEY_DORMANT_PAY_CODE, payCode == null ? "PIX" : payCode)
             .putString(KEY_DORMANT_REFERENCE, reference == null ? "" : reference)
             .apply();
+        CieloOrderJanitor.protectOpenReference(reference);
         Log.i(TAG, "PIX dormente persistido tx=" + getBoundPendingTxId()
             + " ref=" + reference + " started=" + started);
         scheduleDormantPixHardWatchdog();
@@ -1263,6 +1298,29 @@ public class CieloLioManager implements PaymentManager {
             .apply();
     }
 
+    /** Impede o janitor de fechar o PIX atual ou o dormente ainda dentro de 8 min. */
+    private void protectLivePixReferences(String extra) {
+        CieloOrderJanitor.protectOpenReference(extra);
+        CieloOrderJanitor.protectOpenReference(pendingReference);
+        android.content.SharedPreferences checkout = context.getApplicationContext()
+            .getSharedPreferences(PREFS_CHECKOUT, Context.MODE_PRIVATE);
+        long started = checkout.getLong(KEY_BOUND_STARTED, 0L);
+        long age = started <= 0L ? Long.MAX_VALUE : System.currentTimeMillis() - started;
+        if (age < PROCESSING_WATCHDOG_PIX_HARD_MS) {
+            CieloOrderJanitor.protectOpenReference(checkout.getString(KEY_BOUND_REFERENCE, ""));
+        }
+        DormantPix dormant = loadDormantPix();
+        if (dormant == null) {
+            return;
+        }
+        long dormantAge = dormant.startedAtMs <= 0L
+            ? Long.MAX_VALUE
+            : System.currentTimeMillis() - dormant.startedAtMs;
+        if (dormantAge < PROCESSING_WATCHDOG_PIX_HARD_MS) {
+            CieloOrderJanitor.protectOpenReference(dormant.reference);
+        }
+    }
+
     private void scheduleDormantPixHardWatchdog() {
         if (dormantPixHardWatchdogRunnable != null) {
             mainHandler.removeCallbacks(dormantPixHardWatchdogRunnable);
@@ -1295,6 +1353,7 @@ public class CieloLioManager implements PaymentManager {
         if (d.txId != null && !d.txId.isEmpty()) {
             lastAbandonedTxId = d.txId;
         }
+        CieloOrderJanitor.releaseOpenReference(d.reference);
         clearDormantPix();
         new Thread(() -> {
             try {
@@ -1554,6 +1613,11 @@ public class CieloLioManager implements PaymentManager {
     }
 
     /** Referência alfanumérica compacta (evita truncamento/colisão na Cielo). */
+    public static String newCheckoutReference() {
+        return buildUniqueCieloReference();
+    }
+
+    /** Referência alfanumérica compacta (evita truncamento/colisão na Cielo). */
     private static String buildUniqueCieloReference() {
         long now = System.currentTimeMillis();
         int rnd = ThreadLocalRandom.current().nextInt(100000);
@@ -1732,7 +1796,75 @@ public class CieloLioManager implements PaymentManager {
 
     private void rejectSuspiciousCallback(String message) {
         Log.w(TAG, message + " (ref=" + pendingReference + ", cents=" + pendingAmountCents + ")");
+        failCheckout(message);
+    }
+
+    /**
+     * A Cielo às vezes devolve erro em menos de 2s porque ficou um pedido ENTERED
+     * preso no terminal. Limpa essa fila e reabre o mesmo checkout, sem cancelar a venda.
+     * @return true se o checkout foi reaberto e o erro não deve ir para a tela.
+     */
+    private boolean failCheckout(String message) {
+        if (reopenCheckoutAfterImmediateFailure(message)) {
+            suppressCheckoutFinalize = true;
+            return true;
+        }
         notifyPaymentError(message);
+        return false;
+    }
+
+    private boolean reopenCheckoutAfterImmediateFailure(String message) {
+        if (immediateCheckoutRetryUsed) {
+            return false;
+        }
+        if (pendingReference == null || pendingReference.isEmpty() || pendingAmountCents <= 0) {
+            return false;
+        }
+        long age = lastDeepLinkLaunchAtMs <= 0L
+            ? Long.MAX_VALUE
+            : System.currentTimeMillis() - lastDeepLinkLaunchAtMs;
+        if (age > 2500L) {
+            return false;
+        }
+        String lower = message == null ? "" : message.toLowerCase(Locale.ROOT);
+        if (lower.contains("credencial") || lower.contains("não configurad") || lower.contains("nao configurad")) {
+            return false;
+        }
+        immediateCheckoutRetryUsed = true;
+        Log.w(TAG, "Cielo recusou em " + age + "ms (" + message + "). Limpando pedido preso e reabrindo.");
+        CieloLocalOrderPurge.clearStuckLocalOrders(context, 0L);
+        return relaunchPendingCheckout();
+    }
+
+    private boolean relaunchPendingCheckout() {
+        try {
+            JSONObject payload = buildPaymentPayload(
+                pendingAmountCents, pendingPaymentCode, "Top Lavanderia", pendingReference);
+            String base64 = Base64.encodeToString(
+                payload.toString().getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+            String checkoutUri = "lio://payment?request=" + Uri.encode(base64) + "&urlCallback=order://response";
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(checkoutUri));
+            activeInstance = this;
+            isProcessing = true;
+            successDelivered = false;
+            scheduleProcessingWatchdog();
+            CieloPaymentSessionHelper.beginSession(context, pendingPaymentCode);
+            mainHandler.post(() -> {
+                CieloPaymentForegroundService.start(context);
+                lastDeepLinkLaunchAtMs = System.currentTimeMillis();
+                try {
+                    context.startActivity(intent);
+                    Log.i(TAG, "Checkout Cielo reaberto ref=" + pendingReference);
+                } catch (Exception e) {
+                    Log.e(TAG, "Falha ao reabrir checkout Cielo", e);
+                    notifyPaymentError("Não foi possível reabrir o pagamento na Cielo.");
+                }
+            });
+            return true;
+        } catch (Exception e) {
+            Log.e(TAG, "Falha ao montar reabertura do checkout", e);
+            return false;
+        }
     }
 
     private void clearPendingTransaction() {
@@ -2033,6 +2165,7 @@ public class CieloLioManager implements PaymentManager {
 
     /** Limpa checkout após sucesso confirmado, estorno ou erro definitivo no totem. */
     public void onTotemCheckoutFinished() {
+        finishProcessingAfterCallback();
         clearBoundCheckout();
         lastApprovedPayment = null;
         clearRefundSnapshotPrefs();

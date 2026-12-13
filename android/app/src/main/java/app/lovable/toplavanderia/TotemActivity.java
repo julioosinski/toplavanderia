@@ -107,6 +107,8 @@ public class TotemActivity extends Activity {
     private final AtomicBoolean paymentLaunchInProgress = new AtomicBoolean(false);
     /** Tela azul "Abrindo pagamento" — ao retomar após Cielo, ir direto à HOME. */
     private volatile boolean cieloLaunchUiActive;
+    /** Impede a grade de cobrir a tela vermelha quando a Cielo recusa na hora. */
+    private volatile boolean paymentErrorVisible;
     /** Mantém a UI estável enquanto o app Cielo processa (evita flash da grade ao voltar). */
     private volatile boolean awaitingPaymentCallback;
     /** Bloqueia idle timeout durante verificação ESP32 / estorno Cielo pós-pagamento. */
@@ -258,7 +260,10 @@ public class TotemActivity extends Activity {
                 paymentContextMachine = selectedMachine;
             }
             intent.removeExtra(EXTRA_CIELO_PAYMENT_RETURN);
-            if (!postPaymentHardwarePending) {
+            if (!postPaymentHardwarePending
+                    && !paymentErrorVisible
+                    && !awaitingPaymentCallback
+                    && !paymentLaunchInProgress.get()) {
                 restoreHomeScreen();
             }
         }
@@ -294,7 +299,10 @@ public class TotemActivity extends Activity {
             if ("cielo".equalsIgnoreCase(activeProvider)) {
                 if (resumeIntent != null && resumeIntent.getBooleanExtra(EXTRA_CIELO_PAYMENT_RETURN, false)) {
                     resumeIntent.removeExtra(EXTRA_CIELO_PAYMENT_RETURN);
-                    if (!postPaymentHardwarePending) {
+                    if (!postPaymentHardwarePending
+                            && !paymentErrorVisible
+                            && !awaitingPaymentCallback
+                            && !paymentLaunchInProgress.get()) {
                         restoreHomeScreen();
                     }
                 }
@@ -388,7 +396,8 @@ public class TotemActivity extends Activity {
 
     /** Evita flash da grade/HOME sobre a tela azul ou durante callback Cielo. */
     private boolean shouldBlockTotemUiRefresh() {
-        return cieloLaunchUiActive
+        return paymentErrorVisible
+            || cieloLaunchUiActive
             || paymentLaunchInProgress.get()
             || awaitingPaymentCallback;
     }
@@ -408,6 +417,9 @@ public class TotemActivity extends Activity {
 
     /** Após pagamento aprovado: tela inicial com Lavar/Secar/Massagem/Café. */
     private void restoreHomeScreen() {
+        if (paymentErrorVisible) {
+            return;
+        }
         cieloLaunchUiActive = false;
         currentScreen = TotemScreen.HOME;
         selectedMachine = null;
@@ -1885,6 +1897,7 @@ public class TotemActivity extends Activity {
     /** Feedback imediato na UI; trabalho pesado roda em background. */
     private void startPaymentFlow(SupabaseHelper.Machine machine, String paymentType) {
         if (isPosDeepLinkProvider()) {
+            paymentErrorVisible = false;
             if (!paymentLaunchInProgress.compareAndSet(false, true)) {
                 Log.d(TAG, "Pagamento POS já em abertura — toque ignorado");
                 return;
@@ -1933,11 +1946,15 @@ public class TotemActivity extends Activity {
                     }
                 }
                 if (activePaymentManager != null && activePaymentManager.isProcessing()) {
-                    if (isPosDeepLinkProvider()) {
-                        paymentLaunchInProgress.set(false);
+                    boolean released = isCieloProvider() && cieloManager != null
+                        && cieloManager.releaseStuckProcessingForNewPayment();
+                    if (!released) {
+                        if (isPosDeepLinkProvider()) {
+                            paymentLaunchInProgress.set(false);
+                        }
+                        runOnUiThread(() -> handlePaymentError("Aguarde: pagamento anterior ainda em processamento na maquininha."));
+                        return;
                     }
-                    runOnUiThread(() -> handlePaymentError("Aguarde: pagamento anterior ainda em processamento na maquininha."));
-                    return;
                 }
                 final boolean posFlow = isPosDeepLinkProvider();
                 if (!posFlow) {
@@ -1983,7 +2000,9 @@ public class TotemActivity extends Activity {
                 }
 
                 currentOperationId = System.nanoTime();
-                final String cieloReference = UUID.randomUUID().toString();
+                final String cieloReference = isCieloProvider()
+                    ? CieloLioManager.newCheckoutReference()
+                    : UUID.randomUUID().toString();
                 final SupabaseHelper.CoffeeProduct coffeeProductSnapshot = selectedCoffeeProduct;
                 final String paymentProvider = isCieloProvider()
                     ? "cielo"
@@ -2661,6 +2680,9 @@ public class TotemActivity extends Activity {
                         pendingTxIdFinal, methodForComplete
                     );
                 }
+                markAuthorizedAfterPosPayment(
+                    pendingTxIdFinal, paymentSessionIdFinal, methodForComplete, authorizationCode
+                );
                 if (!txCompleted) {
                     txCompleted = supabaseHelper.completeLatestTotemTransaction(
                         machineId, methodForComplete
@@ -2920,6 +2942,7 @@ public class TotemActivity extends Activity {
             return;
         }
 
+        paymentErrorVisible = true;
         if ("cielo".equalsIgnoreCase(activeProvider)) {
             cieloManager.onTotemCheckoutFinished();
         }
@@ -2977,6 +3000,7 @@ public class TotemActivity extends Activity {
         retryButton.setBackgroundColor(Color.WHITE);
         retryButton.setTextColor(Color.parseColor("#F44336"));
         retryButton.setOnClickListener(v -> {
+            paymentErrorVisible = false;
             selectedMachine = null;
             currentOperationId = -1;
             createTotemInterface();
@@ -3248,7 +3272,23 @@ public class TotemActivity extends Activity {
             String payId = earlySnap != null ? earlySnap.paymentId : null;
             String auth = earlySnap != null ? earlySnap.authCode : authorizationCode;
             long cents = earlySnap != null ? earlySnap.amountCents : 0L;
-            supabaseHelper.markTotemPaymentAuthorized(pendingTxId, methodForComplete, payId, auth, cents);
+            boolean authorized = false;
+            for (int attempt = 1; attempt <= 3 && !authorized; attempt++) {
+                authorized = supabaseHelper.markTotemPaymentAuthorized(
+                    pendingTxId, methodForComplete, payId, auth, cents
+                );
+                if (!authorized && attempt < 3) {
+                    try {
+                        Thread.sleep(400L * attempt);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+            if (!authorized) {
+                Log.e(TAG, "Pagamento aprovado sem gravar autorização no servidor tx=" + pendingTxId);
+            }
             if (paymentSessionId != null) {
                 supabaseHelper.updatePaymentSession(
                     paymentSessionId, "AUTHORIZED", null, null, payId, methodForComplete
