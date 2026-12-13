@@ -478,7 +478,7 @@ export const UserManagement = () => {
                         Permitir liberação manual de máquinas
                       </Label>
                       <p className="text-xs text-muted-foreground">
-                        Limites diário/mensal podem ser definidos depois no botão de escudo.
+                        O limite em reais fica no botão Limites, ao lado de cada gerente ou operador.
                       </p>
                     </div>
                     <Switch
@@ -668,10 +668,12 @@ export const UserManagement = () => {
                     )}
                     {needsReleasePermission && canEditRelease && (
                       <Button
+                        type="button"
                         variant="outline"
-                        size="icon"
-                        title="Limites de liberação"
-                        aria-label="Limites de liberação"
+                        size="sm"
+                        title="Definir limite de valor da liberação manual"
+                        aria-label={`Limites de liberação de ${row.full_name || 'usuário'}`}
+                        onMouseDown={(event) => event.preventDefault()}
                         onClick={() =>
                           setAuthDialog({
                             userId: row.user_id,
@@ -681,6 +683,7 @@ export const UserManagement = () => {
                         }
                       >
                         <ShieldCheck className="h-4 w-4" />
+                        Limites
                       </Button>
                     )}
                     {canEditAnyRow(row) && (
@@ -711,20 +714,18 @@ export const UserManagement = () => {
             })
           )}
         </div>
-        {authDialog && (
-          <OperatorAuthorizationDialog
-            open={!!authDialog}
-            onOpenChange={(o) => {
-              if (!o) {
-                setAuthDialog(null);
-                void loadUsers();
-              }
-            }}
-            userId={authDialog.userId}
-            userName={authDialog.userName}
-            laundryId={authDialog.laundryId}
-          />
-        )}
+        <OperatorAuthorizationDialog
+          open={authDialog !== null}
+          onOpenChange={(o) => {
+            if (!o) {
+              setAuthDialog(null);
+              void loadUsers();
+            }
+          }}
+          userId={authDialog?.userId ?? ""}
+          userName={authDialog?.userName ?? ""}
+          laundryId={authDialog?.laundryId ?? ""}
+        />
       </CardContent>
     </Card>
   );

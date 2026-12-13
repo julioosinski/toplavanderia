@@ -44,7 +44,7 @@ export function OperatorAuthorizationDialog({
   const [monthlyLimit, setMonthlyLimit] = useState('');
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !userId || !laundryId) return;
     let cancelled = false;
     const load = async () => {
       setLoading(true);
@@ -70,6 +70,7 @@ export function OperatorAuthorizationDialog({
   }, [open, userId, laundryId, toast]);
 
   const handleSave = async () => {
+    if (!userId || !laundryId) return;
     setSaving(true);
     try {
       const { data: userData } = await supabase.auth.getUser();
