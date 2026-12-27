@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.38.4'
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.38.4';
 import { z } from 'https://esm.sh/zod@3.23.8'
 
 const corsHeaders = {
@@ -52,7 +53,7 @@ const getErrorMessage = (error: unknown) => {
 }
 
 async function callerCanManageTarget(
-  admin: ReturnType<typeof createClient>,
+  admin: SupabaseClient,
   callerId: string,
   targetUserId: string,
   targetRole: AppRole,

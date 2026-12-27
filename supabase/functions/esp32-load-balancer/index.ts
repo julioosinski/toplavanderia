@@ -167,6 +167,9 @@ serve(async (req) => {
         result = await redistributeLoad(configurations, statusMap, supabase);
         break;
       case 'failover':
+        if (!sourceNode || !targetNode) {
+          throw new Error('sourceNode e targetNode são obrigatórios para failover');
+        }
         result = await handleFailover(configurations, statusMap, sourceNode, targetNode, supabase);
         break;
       case 'optimize':

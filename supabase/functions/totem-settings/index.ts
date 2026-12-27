@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.52.1";
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.52.1';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -10,7 +11,7 @@ const getErrorMessage = (error: unknown) => {
   return error instanceof Error ? error.message : 'Erro inesperado';
 };
 
-const isAuthenticatedUser = async (req: Request, supabase: ReturnType<typeof createClient>) => {
+const isAuthenticatedUser = async (req: Request, supabase: SupabaseClient) => {
   const token = req.headers.get('Authorization')?.replace('Bearer ', '');
   if (!token) return false;
 
@@ -18,7 +19,7 @@ const isAuthenticatedUser = async (req: Request, supabase: ReturnType<typeof cre
   return Boolean(user);
 };
 
-const isTotemSettingsAuthorized = async (req: Request, supabase: ReturnType<typeof createClient>) => {
+const isTotemSettingsAuthorized = async (req: Request, supabase: SupabaseClient) => {
   const secret = Deno.env.get('TOTEM_SETTINGS_SECRET');
   if (secret && req.headers.get('x-totem-settings-secret') === secret) return true;
   return await isAuthenticatedUser(req, supabase);

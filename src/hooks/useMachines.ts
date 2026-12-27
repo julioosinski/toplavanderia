@@ -27,7 +27,7 @@ export interface Machine {
   title: string;
   price: number;
   duration: number;
-  status: 'available' | 'running' | 'maintenance' | 'offline';
+  status: 'available' | 'running' | 'in_use' | 'maintenance' | 'offline';
   icon: LucideIcon;
   timeRemaining?: number;
   /** updated_at do ciclo atual — usado para contagem regressiva entre polls */

@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,7 +11,7 @@ const getErrorMessage = (error: unknown) => {
   return error instanceof Error ? error.message : "Unexpected error";
 };
 
-const getAuthorizedUser = async (req: Request, supabase: ReturnType<typeof createClient>) => {
+const getAuthorizedUser = async (req: Request, supabase: SupabaseClient) => {
   const token = req.headers.get("Authorization")?.replace("Bearer ", "");
   if (!token) return null;
   const { data: { user } } = await supabase.auth.getUser(token);
@@ -18,7 +19,7 @@ const getAuthorizedUser = async (req: Request, supabase: ReturnType<typeof creat
 };
 
 const userCanControlMachine = async (
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   userId: string,
   laundryId: string | null,
 ) => {

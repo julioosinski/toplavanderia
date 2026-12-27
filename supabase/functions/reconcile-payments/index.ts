@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -123,7 +124,7 @@ type PixRecoverySession = {
 };
 
 const recoverPaidPixBeforeExpire = async (
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
 ): Promise<number> => {
   const since = new Date(Date.now() - 20 * 60 * 1000).toISOString();
   const { data, error } = await supabase
@@ -145,7 +146,7 @@ const recoverPaidPixBeforeExpire = async (
   const settingsCache = new Map<string, CieloSettings | null>();
   let recovered = 0;
 
-  for (const session of (data ?? []) as PixRecoverySession[]) {
+  for (const session of (data ?? []) as unknown as PixRecoverySession[]) {
     const reference = session.external_reference?.trim();
     const rawTx = session.transactions as PixRecoverySession["transactions"] | PixRecoverySession["transactions"][] | null;
     const tx = Array.isArray(rawTx) ? rawTx[0] : rawTx;

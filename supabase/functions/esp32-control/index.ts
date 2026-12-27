@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -41,7 +42,7 @@ const getErrorMessage = (error: unknown) => {
   return error instanceof Error ? error.message : 'Erro inesperado';
 };
 
-const isAuthenticatedUser = async (req: Request, supabase: ReturnType<typeof createClient>) => {
+const isAuthenticatedUser = async (req: Request, supabase: SupabaseClient) => {
   const token = req.headers.get('Authorization')?.replace('Bearer ', '');
   if (!token) return false;
 
@@ -49,7 +50,7 @@ const isAuthenticatedUser = async (req: Request, supabase: ReturnType<typeof cre
   return Boolean(user);
 };
 
-const isMachineControlAuthorized = async (req: Request, supabase: ReturnType<typeof createClient>) => {
+const isMachineControlAuthorized = async (req: Request, supabase: SupabaseClient) => {
   const secret = Deno.env.get('MACHINE_CONTROL_SECRET');
   if (!secret) return true;
 
