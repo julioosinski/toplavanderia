@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "12.2.12 (cd3cf9e)"
+    PostgrestVersion: "12.2.12"
   }
   public: {
     Tables: {
@@ -21,6 +21,7 @@ export type Database = {
           pin_hash: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           id?: string
           last_updated?: string | null
@@ -49,6 +50,7 @@ export type Database = {
           user_agent: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string | null
@@ -89,6 +91,7 @@ export type Database = {
           location: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           device_name: string
@@ -133,6 +136,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -203,6 +207,7 @@ export type Database = {
           storage_path: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           checksum_sha256?: string | null
           completed_at?: string | null
@@ -264,6 +269,7 @@ export type Database = {
           updated_at: string
           uptime_seconds: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           device_name?: string | null
@@ -327,6 +333,7 @@ export type Database = {
           state: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           city?: string | null
@@ -372,7 +379,7 @@ export type Database = {
           last_maintenance: string | null
           laundry_id: string | null
           location: string | null
-          metadata: Json
+          metadata: NonNullable<Json>
           name: string
           price_per_cycle: number
           relay_pin: number | null
@@ -383,6 +390,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           capacity_kg?: number
           created_at?: string
@@ -393,7 +401,7 @@ export type Database = {
           last_maintenance?: string | null
           laundry_id?: string | null
           location?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           name: string
           price_per_cycle?: number
           relay_pin?: number | null
@@ -414,7 +422,7 @@ export type Database = {
           last_maintenance?: string | null
           laundry_id?: string | null
           location?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           name?: string
           price_per_cycle?: number
           relay_pin?: number | null
@@ -447,6 +455,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           can_release?: boolean
           created_at?: string
@@ -491,7 +500,7 @@ export type Database = {
           id: string
           laundry_id: string
           machine_id: string | null
-          metadata: Json
+          metadata: NonNullable<Json>
           payment_method: string | null
           provider: string
           released_at: string | null
@@ -501,6 +510,7 @@ export type Database = {
           transaction_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_cents: number
           authorized_at?: string | null
@@ -512,7 +522,7 @@ export type Database = {
           id?: string
           laundry_id: string
           machine_id?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           payment_method?: string | null
           provider: string
           released_at?: string | null
@@ -533,7 +543,7 @@ export type Database = {
           id?: string
           laundry_id?: string
           machine_id?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           payment_method?: string | null
           provider?: string
           released_at?: string | null
@@ -596,10 +606,11 @@ export type Database = {
           is_active: boolean
           label: string
           laundry_id: string
-          metadata: Json
+          metadata: NonNullable<Json>
           provider: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           device_serial?: string | null
@@ -607,7 +618,7 @@ export type Database = {
           is_active?: boolean
           label?: string
           laundry_id: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           provider: string
           updated_at?: string
         }
@@ -618,7 +629,7 @@ export type Database = {
           is_active?: boolean
           label?: string
           laundry_id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           provider?: string
           updated_at?: string
         }
@@ -642,13 +653,14 @@ export type Database = {
           id: string
           last_retry_at: string | null
           machine_id: string
-          payload: Json
+          payload: NonNullable<Json>
           relay_pin: number | null
           retry_count: number | null
           status: string
           transaction_id: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string | null
@@ -658,7 +670,7 @@ export type Database = {
           id?: string
           last_retry_at?: string | null
           machine_id: string
-          payload?: Json
+          payload?: NonNullable<Json>
           relay_pin?: number | null
           retry_count?: number | null
           status?: string
@@ -674,7 +686,7 @@ export type Database = {
           id?: string
           last_retry_at?: string | null
           machine_id?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           relay_pin?: number | null
           retry_count?: number | null
           status?: string
@@ -721,6 +733,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           full_name?: string | null
@@ -755,6 +768,7 @@ export type Database = {
           user_agent: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           details?: Json | null
@@ -831,6 +845,7 @@ export type Database = {
           wifi_ssid: string | null
           zapier_webhook_url: string | null
         }
+        ComputedFields: never
         Insert: {
           auto_mode?: boolean | null
           cielo_access_token?: string | null
@@ -939,6 +954,7 @@ export type Database = {
           network_online: boolean | null
           payment_in_progress: boolean
         }
+        ComputedFields: never
         Insert: {
           app_version?: string | null
           current_screen?: string | null
@@ -980,7 +996,7 @@ export type Database = {
           id: string
           laundry_id: string | null
           machine_id: string
-          metadata: Json
+          metadata: NonNullable<Json>
           payment_method: string | null
           started_at: string | null
           status: string
@@ -989,6 +1005,7 @@ export type Database = {
           user_id: string | null
           weight_kg: number | null
         }
+        ComputedFields: never
         Insert: {
           coffee_product_id?: string | null
           completed_at?: string | null
@@ -997,7 +1014,7 @@ export type Database = {
           id?: string
           laundry_id?: string | null
           machine_id: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           payment_method?: string | null
           started_at?: string | null
           status?: string
@@ -1014,7 +1031,7 @@ export type Database = {
           id?: string
           laundry_id?: string | null
           machine_id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           payment_method?: string | null
           started_at?: string | null
           status?: string
@@ -1072,6 +1089,7 @@ export type Database = {
           transaction_type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           created_at?: string
@@ -1117,6 +1135,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -1162,6 +1181,7 @@ export type Database = {
           signal_strength: number | null
           type: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "machines_laundry_id_fkey"
@@ -1189,6 +1209,7 @@ export type Database = {
           type: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           capacity_kg?: number | null
           cycle_time_minutes?: number | null
@@ -1246,10 +1267,7 @@ export type Database = {
         Returns: string
       }
       admin_set_machine_status: {
-        Args: {
-          _machine_id: string
-          _status: string
-        }
+        Args: { _machine_id: string; _status: string }
         Returns: Json
       }
       begin_totem_payment_session: {
@@ -1264,6 +1282,23 @@ export type Database = {
           _total_amount?: number
         }
         Returns: Json
+      }
+      can_manage_release_permission: {
+        Args: { _actor: string; _laundry_id: string; _target_user: string }
+        Returns: boolean
+      }
+      can_manage_user_role: {
+        Args: {
+          _actor: string
+          _laundry_id: string
+          _target_role: Database["public"]["Enums"]["app_role"]
+          _target_user: string
+        }
+        Returns: boolean
+      }
+      can_manual_release: {
+        Args: { _laundry_id: string; _user_id: string }
+        Returns: boolean
       }
       cancel_stale_off_commands: {
         Args: { _esp32_id: string; _relay_pin?: number }
@@ -1285,12 +1320,23 @@ export type Database = {
           transaction_id: string
         }[]
       }
-      cleanup_esp32_ota_jobs: { Args: never; Returns: undefined }
-      cleanup_old_logs: { Args: never; Returns: undefined }
-      cleanup_orphan_esp32_status: { Args: never; Returns: undefined }
-      cleanup_pending_commands: { Args: never; Returns: undefined }
-      reclaim_stale_processing_esp32_commands: { Args: never; Returns: number }
-      cleanup_stale_pending_transactions: { Args: never; Returns: undefined }
+      cleanup_esp32_ota_jobs: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      cleanup_old_logs: { Args: Record<PropertyKey, never>; Returns: undefined }
+      cleanup_orphan_esp32_status: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      cleanup_pending_commands: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      cleanup_stale_pending_transactions: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       complete_totem_transaction_by_id: {
         Args: { _payment_method?: string; _transaction_id: string }
         Returns: boolean
@@ -1423,23 +1469,6 @@ export type Database = {
       }
       get_totem_settings: { Args: { _laundry_id: string }; Returns: Json }
       get_user_laundry_id: { Args: { _user_id: string }; Returns: string }
-      can_manage_release_permission: {
-        Args: { _actor: string; _laundry_id: string; _target_user: string }
-        Returns: boolean
-      }
-      can_manage_user_role: {
-        Args: {
-          _actor: string
-          _laundry_id: string
-          _target_role: Database["public"]["Enums"]["app_role"]
-          _target_user: string
-        }
-        Returns: boolean
-      }
-      can_manual_release: {
-        Args: { _laundry_id: string; _user_id: string }
-        Returns: boolean
-      }
       has_exact_role: {
         Args: {
           _laundry_id?: string
@@ -1507,7 +1536,10 @@ export type Database = {
         }
         Returns: string
       }
-      mark_stale_esp32_offline: { Args: never; Returns: undefined }
+      mark_stale_esp32_offline: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       mark_totem_payment_authorized: {
         Args: {
           _amount_cents?: number
@@ -1523,7 +1555,30 @@ export type Database = {
         Args: { _reason?: string; _transaction_id: string }
         Returns: boolean
       }
-      run_payment_reconcile_local: { Args: never; Returns: Json }
+      reclaim_stale_processing_esp32_commands: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      register_totem_heartbeat: {
+        Args: {
+          _app_version?: string
+          _current_screen?: string
+          _device_id: string
+          _device_model?: string
+          _laundry_id: string
+          _network_online?: boolean
+          _payment_in_progress?: boolean
+        }
+        Returns: boolean
+      }
+      release_expired_machine_cycles: {
+        Args: { _machine_id?: string }
+        Returns: number
+      }
+      run_payment_reconcile_local: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       update_payment_session: {
         Args: {
           _cielo_order_id?: string
@@ -1538,6 +1593,10 @@ export type Database = {
         Returns: boolean
       }
       user_belongs_to_laundry: {
+        Args: { _laundry_id: string; _user_id: string }
+        Returns: boolean
+      }
+      user_can_access_laundry: {
         Args: { _laundry_id: string; _user_id: string }
         Returns: boolean
       }
@@ -1566,12 +1625,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1595,11 +1654,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1620,11 +1679,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1645,11 +1704,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1662,11 +1721,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
